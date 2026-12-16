@@ -75,6 +75,8 @@ Record `investigation.candidates_considered`. Set `status: pinned-pending`.
 
 Write one regression Given/When/Then spec **per `feature_refs` entry** (not a shared spec). Use `references/regression-spec-template.md`.
 
+For a bug found by a sequence of actions (a UI flow, a retry chain), first **shrink** the sequence to the minimal one that still fails (delta debugging: delete chunks, keep any smaller sequence that still fails), and for an intermittent one estimate its **reproduction rate** over repeated runs. The pinned spec is that minimal sequence, and its RED must repeat often enough to beat the rate (terms: `${DAE_CORE}/references/vocabulary.md`).
+
 Run the spec on current code. It **MUST be RED**. If it passes (GREEN) the spec does not pin the bug — redraft until RED, at most 3 drafts (stop early if two drafts in a row go GREEN for the same reason). Hitting the cap means the bug is not understood yet: return to Step 2, do not ship a spec that can't go RED. Record `red_run.result: red` + command + output in `pin_confirmation.feature_refs[*]`.
 
 **Commit the repro first.** Commit the RED regression spec on its own, before any fix code. Record that sha, the spec's run command, and its failing output as `regression_evidence.{repro_commit, command, fail_output}`.

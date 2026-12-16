@@ -33,7 +33,10 @@ boilerplate:
    state (e.g. `NoDataLoss`, `MutualExclusion`). These are what TLC actually
    checks — a spec without invariants can't find bugs.
 5. **(Optional) Temporal properties** — liveness, e.g. `EventuallyDelivered`,
-   checked separately from safety invariants and much more expensive.
+   checked separately from safety invariants and much more expensive. Give a
+   response property a deadline (a bounded response) or it can never fail in a
+   finite run, and check that every non-final state has an enabled action
+   (deadlock freedom). Terms: `${DAE_CORE}/references/vocabulary.md`.
 
 Ask the user what actually must never happen (safety) before modeling — that
 answer is the invariant, and it's the one thing you can't infer from the

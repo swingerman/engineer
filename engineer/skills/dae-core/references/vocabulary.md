@@ -68,7 +68,7 @@ the check it triggers, where DAE uses it.
 
 ## Properties and exploration (CP2 ACs, CP3 specs, CP8)
 
-From property-based UI testing (Bombadil, antithesishq/bombadil), which states
+From property-based UI testing, which states
 UI correctness as temporal formulas over a trace of observed states.
 
 | Term | Means | Check it triggers | Where |
