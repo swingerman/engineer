@@ -4,6 +4,12 @@ Use when a feature has a UI a human operates (not API-only). Surface as a batche
 opt-in/out during discover-acs Step 3 (cross-cutting pass). Terms are defined in
 `${DAE_CORE}/references/vocabulary.md`.
 
+## Properties
+
+- [ ] **Ambient properties**: no uncaught exception, no unhandled promise rejection, no error log, no 4xx/5xx from the app's own calls, in any reachable state.
+- [ ] **Response properties**: every trigger that starts work (button, submit) is eventually followed by its result or an error, with a deadline. A spinner shown must eventually hide.
+- [ ] **Invariants**: one or two always-true rules about the screen (never blank, title always present, selection always valid).
+
 ## States
 
 - [ ] **Loading state** with what shows at 0 / 100 ms / 1 s / 10 s (perceived latency budget).

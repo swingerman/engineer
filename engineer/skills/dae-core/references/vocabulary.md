@@ -63,6 +63,24 @@ the check it triggers, where DAE uses it.
 | SLO | a target for a user-visible measure over a window | "Which measure, which window, and where is it observed?" Never "fast" or "reliable" | AC |
 | idempotency key | caller-supplied id that makes a retried write safe | "Where is the key stored, and for how long?" | plan; see Concurrency |
 
+## Properties and exploration (CP2 ACs, CP3 specs, CP8)
+
+From property-based UI testing (Bombadil, antithesishq/bombadil), which states
+UI correctness as temporal formulas over a trace of observed states.
+
+| Term | Means | Check it triggers | Where |
+|---|---|---|---|
+| property | a rule that must hold in general, not for one example | "Can this AC be phrased as a rule over any sequence of actions, not one scenario?" | AC; spec |
+| invariant (`always`) | true in every state | one per feature: "never a blank screen", "total never negative" | AC; TLA+ safety |
+| response property (`eventually`, "leads-to") | a trigger is eventually followed by a result | "Pressed → spinner shown and eventually hidden": state the trigger, the result and a deadline | AC; TLA+ liveness |
+| ambient property | a free invariant every surface should satisfy | no uncaught exception, no unhandled rejection, no 4xx/5xx, no error log. Needs no feature knowledge | `interactive-ui.md`; CP7 |
+| observable state (extractor) | the part of state a property is allowed to read | "What can a test see?" A property over something unobservable is not a property | spec; critic |
+| state-space exploration (fuzzing) | choose actions at random or systematically, check properties each step | CP8 candidate for UIs where scenario specs cover the happy path only | `refinement-advisor` |
+| counterexample trace | the exact action sequence that violated a property | every violation reports its trace, never just the symptom | CP7; `fix` |
+| shrinking | reduce a failing trace to a minimal one that still fails | reduce before diagnosing; the shortest trace is the repro | `fix` Step 3 |
+| deterministic replay | the same trace reaches the same state again | a bug without a replayable trace is not yet reproduced; if replay diverges, it is flaky | `fix`; CP7 |
+| calibration | measure how often a failure reproduces before trusting a fix | run the repro N times before and after; one green run proves nothing | `fix` |
+
 ## Adding a term
 
 It must name the check it triggers and the place DAE reads it. If you cannot
