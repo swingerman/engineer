@@ -77,7 +77,7 @@ UI correctness as temporal formulas over a trace of observed states.
 | observable state (extractor) | the part of state a property is allowed to read | "What can a test see?" A property over something unobservable is not a property | spec; critic |
 | state-space exploration (fuzzing) | choose actions at random or systematically, check properties each step | CP8 candidate for UIs where scenario specs cover the happy path only | `refinement-advisor` |
 | counterexample trace | the exact action sequence that violated a property | every violation reports its trace, never just the symptom | CP7; `fix` |
-| shrinking | reduce a failing trace to a minimal one that still fails | reduce before diagnosing; the shortest trace is the repro | `fix` Step 3 |
+| shrinking | reduce a failing trace to a minimal one that still fails | reduce before diagnosing; the shortest trace is the repro | `fix` Steps 2–3 |
 | deterministic replay | the same trace reaches the same state again | a bug without a replayable trace is not yet reproduced; if replay diverges, it is flaky | `fix`; CP7 |
 | calibration | measure how often a failure reproduces before trusting a fix | run the repro N times before and after; one green run proves nothing | `fix` |
 
