@@ -1,6 +1,6 @@
 ---
 name: gauntlet-critic
-description: DAE gauntlet critic. Grades one candidate against a concrete reference (the bar) and returns a single falsifiable gap, or ties-or-wins. Never edits. Dispatched each round of the gauntlet loop at CP5 by atdd:atdd-team (references/gauntlet.md).
+description: DAE gauntlet critic. Grades one candidate against a concrete reference (the bar) and returns a single falsifiable gap, or ties-or-wins. Never edits. Dispatched each round of the gauntlet loop at CP5 by engineer:atdd-team (references/gauntlet.md).
 model: inherit
 color: orange
 disallowedTools: Write, Edit, NotebookEdit

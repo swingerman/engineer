@@ -3,6 +3,8 @@ name: next
 description: Use at the start of a work session, or any time the question is "what should I pick up now" across the whole project. Triggers — "/engineer.next", "what's next", "what should I work on", "what should I do next", "where do I pick up".
 ---
 
+> `${DAE_CORE}` = the `dae-core` skill directory: `../dae-core` next to this skill, or `${CLAUDE_PLUGIN_ROOT}/skills/dae-core` on Claude Code (see `dae-core/SKILL.md`).
+
 # next
 
 The session-start skill — the human's re-entry point. Surveys every source of DAE state and answers one question: **what should I pick up now?**
@@ -21,18 +23,18 @@ Start of a session, or any "what now?" moment. Project-scope; surveys the whole 
 
 ### Step 1 — Resolve and survey
 
-Resolve the methodology root + manifest via `${CLAUDE_PLUGIN_ROOT}/scripts/dae_resolve.py` (see `references/resolving.md`). Then read, read-only:
+Resolve the methodology root + manifest via `${DAE_CORE}/scripts/dae_resolve.py` (see `references/resolving.md`). Then read, read-only:
 
-- **In-flight features** — every `features/*/feature.md` (status) + `progress.md` (current checkpoint; whether it's blocked or ready to advance). For each in-flight feature, run `${CLAUDE_PLUGIN_ROOT}/scripts/dae_reconcile.py <feature-dir>` (read-only): if it reports `needs_reconcile: true`, the feature's PR is merged but its local state hasn't caught up — this is the authoritative merged-detection (via `gh`, so it catches **squash-merge and `git.manual`**, which the current-branch git-ancestry check below misses). Surface these under NEEDS YOUR DECISION and, at autonomy `medium`/`high`, offer `/engineer.post-merge` to reconcile (which flips the status and propagates). A `flag: merged-unverified` means it shipped without CP7 — call that out.
+- **In-flight features** — every `features/*/feature.md` (status) + `progress.md` (current checkpoint; whether it's blocked or ready to advance). For each in-flight feature, run `${DAE_CORE}/scripts/dae_reconcile.py <feature-dir>` (read-only): if it reports `needs_reconcile: true`, the feature's PR is merged but its local state hasn't caught up — this is the authoritative merged-detection (via `gh`, so it catches **squash-merge and `git.manual`**, which the current-branch git-ancestry check below misses). Surface these under NEEDS YOUR DECISION and, at autonomy `medium`/`high`, offer `/engineer.post-merge` to reconcile (which flips the status and propagates). A `flag: merged-unverified` means it shipped without CP7 — call that out.
 - **Consolidation backlog** — `.engineer/consolidation.md` if present (coverage backlog + triage order)
-- **Roadmap (strategic feature list)** — the next *unstarted* roadmap item(s) via the driver (`local` = `${CLAUDE_PLUGIN_ROOT}/scripts/dae_roadmap.py next-unstarted`; MCP/CLI/API-backed = the connected channel — see `references/roadmap.md`). This is the **"what's next in the roadmap"** altitude — candidate features not yet promoted to a feature folder, the forward-looking complement to the consolidation backlog. If `manifest.roadmap.type` is `none`, or its host is unreachable (MCP disconnected / CLI gone), **skip it with a one-line note** — degrade gracefully, never error.
+- **Roadmap (strategic feature list)** — the next *unstarted* roadmap item(s) via the driver (`local` = `${DAE_CORE}/scripts/dae_roadmap.py next-unstarted`; MCP/CLI/API-backed = the connected channel — see `references/roadmap.md`). This is the **"what's next in the roadmap"** altitude — candidate features not yet promoted to a feature folder, the forward-looking complement to the consolidation backlog. If `manifest.roadmap.type` is `none`, or its host is unreachable (MCP disconnected / CLI gone), **skip it with a one-line note** — degrade gracefully, never error.
 - **Parked ideas** — `features/*/` with `status: parked`; `.engineer/discussions.log`
 - **Tracker captures (triage queue)** — tasks a human added *directly to the onboarded tracker*: rows with no `Slug` yet (the `reconcile()` orphan-as-intake case, see `references/tracker.md`), or `.engineer/inbox.md` lines in local mode. These are quick-captured bugs/ideas/tasks awaiting triage — not yet a feature or fix.
 - **Pending human actions** — recent `handoffs/*.md` (per-feature and `.engineer/handoffs/`) flagged `human_action_needed: yes`
 - **Session-log next-tasks** — the latest `session-log.md` entry per active feature ("Next tasks")
 - **Dispatched to cloud** — features whose latest handoff carries `cloud_session_url` (running on a cloud agent; PR pending). Surface as DISPATCHED — not actionable until the PR lands.
 - **CHARTER.md + manifest** — autonomy levels and path overrides, for execution-mode advice
-- **Open fixes** — `.engineer/fixes/*.md` via `${CLAUDE_PLUGIN_ROOT}/scripts/dae_fix.py list_open_fixes` (status != closed)
+- **Open fixes** — `.engineer/fixes/*.md` via `${DAE_CORE}/scripts/dae_fix.py list_open_fixes` (status != closed)
 - **Stale merged branch** — if the current branch is not `main`/`master`, run `git fetch origin --quiet` then check `git merge-base --is-ancestor HEAD origin/HEAD` (fallback `origin/main`). If true, the branch is merged and lingering — surface it as a STALE BRANCH item. (This git check only catches the *current* branch and only non-squash merges; the per-feature `dae_reconcile.py` probe above is the broader, `gh`-based merged-detection.)
 
 ### Step 1.5 — Offer branch cleanup (if stale)
@@ -90,7 +92,7 @@ Present the eight buckets, then a **two-altitude answer** — because "what's ne
 
 **Done + unmerged.** A feature on its branch with `feature.md status: done` and no merged PR has its ship commit but isn't shipped. Show it as "awaiting merge" (next action: review/merge the PR), never as shipped.
 
-Give one top recommendation with a one-line rationale and a suggested execution mode (you, local subagent, agent team, **coordinated**, or cloud agent — for the last, the dispatch router gates via `dae_delegable.py`). Suggest **coordinated** (`/engineer.run <slug>`, see `${CLAUDE_PLUGIN_ROOT}/references/coordinator.md`) for a non-express feature at autonomy `medium`/`high` that has two or more checkpoints left before CP8. It resumes from the latest complete checkpoint, so a half-done feature qualifies. name the roadmap's next-to-start alongside it. If in-flight work is clear (nothing to advance, no open fixes), the roadmap's next-to-start *becomes* the top pick.
+Give one top recommendation with a one-line rationale and a suggested execution mode (you, local subagent, agent team, **coordinated**, or cloud agent — for the last, the dispatch router gates via `dae_delegable.py`). Suggest **coordinated** (`/engineer.run <slug>`, see `${DAE_CORE}/references/coordinator.md`) for a non-express feature at autonomy `medium`/`high` that has two or more checkpoints left before CP8. It resumes from the latest complete checkpoint, so a half-done feature qualifies. name the roadmap's next-to-start alongside it. If in-flight work is clear (nothing to advance, no open fixes), the roadmap's next-to-start *becomes* the top pick.
 
 **Promoting a TRIAGE item** is the human's call — `next` only recommends. *Work it now* → promote to the right unit and start: bug→`/fix`, idea→`/discuss`, task→`/feature-init` (each reads the tracker row as intake, reuses its `tracker_ref`, and writes the assigned `Slug` back — no duplicate row). *Later* → leave it, optionally raise a `priority`/`Status`. *Drop* → set `Status: wontfix`.
 
@@ -109,7 +111,7 @@ OPEN FIXES (2)
   • 2026-05-18-export-timeout [high] blocks_user=true workaround="retry after 30 s"
 
 READY TO ADVANCE (1)
-  • 015-image-formats — at Checkpoint 2; ACs done, ready for /atdd:atdd (or /engineer.run 015-image-formats to drive CP3→CP8)
+  • 015-image-formats — at Checkpoint 2; ACs done, ready for /engineer:atdd-workflow (or /engineer.run 015-image-formats to drive CP3→CP8)
 
 READY TO DISPATCH (2)
   • consolidation #1 core-image-generation — full ATDD coverage; remote one-shot
@@ -146,4 +148,4 @@ COULD START (1)
 - Sister skill: `session-summary` — the session-end bookend.
 - Sister skill: `fix` — produces the OPEN FIXES artifacts surfaced here.
 - `references/roadmap.md` — the roadmap drivers behind the ON THE ROADMAP bucket; `dae_roadmap.py next-unstarted`.
-- `${CLAUDE_PLUGIN_ROOT}/references/host-capabilities.md` — the optional **render** capability. Eight buckets of in-flight work is a dashboard wearing a list's clothing; offer a rendered board alongside — never instead of — the text survey.
+- `${DAE_CORE}/references/host-capabilities.md` — the optional **render** capability. Eight buckets of in-flight work is a dashboard wearing a list's clothing; offer a rendered board alongside — never instead of — the text survey.

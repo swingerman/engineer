@@ -3,6 +3,8 @@ name: harden
 description: Use after a feature passes Light Verify (CP7), to prove the tests actually catch bugs and, where the code warrants it, to formally check its invariants — Checkpoint 8. Runs the refinement-advisor, then the picked tools — introversion scan, mutation testing, and opt-in TLA+ / Lean verification. Triggers — "/engineer.harden", "harden this feature", "Checkpoint 8", "which hardening does this need", "formally verify the feature".
 ---
 
+> `${DAE_CORE}` = the `dae-core` skill directory: `../dae-core` next to this skill, or `${CLAUDE_PLUGIN_ROOT}/skills/dae-core` on Claude Code (see `dae-core/SKILL.md`).
+
 # harden
 
 Checkpoint 8. Acceptance tests show the feature works. Harden checks whether
@@ -24,19 +26,19 @@ endpoint.
 ## Workflow
 
 **Step 0 — Entry gate** (feature mode). Run
-`${CLAUDE_PLUGIN_ROOT}/scripts/dae_handoff.py <feature-dir> --through 7`. On a
+`${DAE_CORE}/scripts/dae_handoff.py <feature-dir> --through 7`. On a
 non-zero exit, stop and show the gap to the human. Then run
-`${CLAUDE_PLUGIN_ROOT}/scripts/dae_branch.py <feature-dir>`. On a non-zero exit,
+`${DAE_CORE}/scripts/dae_branch.py <feature-dir>`. On a non-zero exit,
 stop. After both pass, show the breadcrumb
-(`${CLAUDE_PLUGIN_ROOT}/scripts/dae_progress.py <feature-dir>`, advisory) and
+(`${DAE_CORE}/scripts/dae_progress.py <feature-dir>`, advisory) and
 create one TodoWrite todo per step. See
-`${CLAUDE_PLUGIN_ROOT}/references/progress-indicator.md`.
+`${DAE_CORE}/references/progress-indicator.md`.
 
 **Verification independence:** CP8 runs on a non-implementer agent
 (`agent_id` ≠ CP5's and CP6's; enforced by `dae_handoff.py gate()`).
 
 1. **Resolve + scope.** Resolve the root and manifest via
-   `${CLAUDE_PLUGIN_ROOT}/scripts/dae_resolve.py`. Scope = changed code. Load
+   `${DAE_CORE}/scripts/dae_resolve.py`. Scope = changed code. Load
    `acs.md`, `spec.md`, `CHARTER.md`, and the CP7 handoff's `crap_results`
    block (arch-check records crap-analyzer's output there). In fix mode, or if
    the block is missing, run `crap-analyzer` on the scope first.
@@ -53,13 +55,13 @@ create one TodoWrite todo per step. See
    Record the table, what was selected, and who decided (`decided_by: advisor |
    human`) in `harden_results.advisor`.
 3. **Introversion pre-scan** (if selected). Run
-   `${CLAUDE_PLUGIN_ROOT}/scripts/dae_introvert.py <methodology-root>`. It flags
+   `${DAE_CORE}/scripts/dae_introvert.py <methodology-root>`. It flags
    tests that can pass without asserting on SUT output. The script defers to
    `manifest.introversion.backend` when set. Any non-`ok` status is advisory.
    Dispatch an agent to confirm each finding. For each confirmed vacuous test,
    write a real assertion and re-run. Record `harden_results.introversion`.
-4. **Mutation** (if selected). Run `atdd:atdd-mutate` on the touched files, then
-   `atdd:kill-mutants` on the survivors. If a test was flagged in Step 3 **and**
+4. **Mutation** (if selected). Run `engineer:atdd-mutate` on the touched files, then
+   `engineer:kill-mutants` on the survivors. If a test was flagged in Step 3 **and**
    carries a surviving mutant, it is almost certainly vacuous. Record
    `harden_results.mutation_score`.
 5. **Formal checks** (selected TLA+/Lean rows only). Dispatch one **plain subagent**
@@ -90,10 +92,10 @@ create one TodoWrite todo per step. See
    Record `harden_results.formal[]`:
    `{tool, target, invariant, verdict: holds|violated|provisional, bound_or_proof, finding}`.
 6. **Arch re-check.** Harden may have changed code, so re-run
-   `${CLAUDE_PLUGIN_ROOT}/scripts/dae_arch.py <methodology-root>`. Record
+   `${DAE_CORE}/scripts/dae_arch.py <methodology-root>`. Record
    `harden_results.arch_check`.
 7. **Handoff** (feature mode). Emit per
-   `${CLAUDE_PLUGIN_ROOT}/references/handoff-summary.md` with `checkpoint: 8`.
+   `${DAE_CORE}/references/handoff-summary.md` with `checkpoint: 8`.
    The `exit_criteria` block asserts:
    - the advisor ran, and every tool has a recorded verdict (selected, or
      skipped with a reason)
@@ -108,7 +110,7 @@ create one TodoWrite todo per step. See
 8. **Ship commit** (feature mode, once the exit criteria above pass). Make the
    done state the branch's LAST commit before the PR opens, so `status: done`
    reaches main exactly when the PR merges (a PR closed unmerged leaves main
-   untouched). Run `${CLAUDE_PLUGIN_ROOT}/scripts/dae_ship.py <feature-dir>`; it
+   untouched). Run `${DAE_CORE}/scripts/dae_ship.py <feature-dir>`; it
    refuses without complete CP7 and CP8 handoffs (the merged-unverified check now
    happens here, not after merge) and writes `feature.md status: done`,
    `progress.md` (CP8 row done + CURRENT header "awaiting merge"; run
@@ -142,11 +144,11 @@ its regression test is tied to the bug. A skipped `mutation_score`
 
 Formal subagents run toolchains and re-run their own output, which is not
 fork-safe. Use plain subagents, and no detached/background Bash runs inside
-them. See `${CLAUDE_PLUGIN_ROOT}/references/parallelism.md` (Fork safety).
+them. See `${DAE_CORE}/references/parallelism.md` (Fork safety).
 
 ## References
 
 - `/engineer.refinement-advisor`: picks the tools
 - `/engineer.tlaplus`, `/engineer.lean`: the formal-verification skills; each has a "Verifying real code" workflow
-- `atdd:atdd-mutate`, `atdd:kill-mutants`: mutation testing
-- `${CLAUDE_PLUGIN_ROOT}/references/handoff-dispatch.md`: autonomy keying and brief template
+- `engineer:atdd-mutate`, `engineer:kill-mutants`: mutation testing
+- `${DAE_CORE}/references/handoff-dispatch.md`: autonomy keying and brief template

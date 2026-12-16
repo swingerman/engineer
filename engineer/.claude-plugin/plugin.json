@@ -1,18 +1,31 @@
 {
   "name": "engineer",
-  "version": "0.40.2",
-  "description": "Disciplined Agentic Engineering (DAE) — methodology kit for Claude Code. Skills that implement the DAE pipeline: feature intake, AC discovery, spec writing, planning, implementation, verification, hardening.",
+  "version": "0.41.0",
+  "description": "Disciplined Agentic Engineering (DAE) — an agentic SDLC in one plugin, idea to hardened PR: the checkpoint pipeline (intake → ACs → spec → plan → implement → verify → harden), ATDD workflow with differential mutation testing, and CRAP change-risk analysis. Deterministic guardrails over prompt rules.",
   "author": {
     "name": "Miklos"
   },
   "repository": "https://github.com/swingerman/engineer",
   "license": "MIT",
-  "keywords": ["dae", "disciplined-agentic-engineering", "methodology", "ai-development", "tdd", "atdd", "engineering"],
+  "keywords": [
+    "acceptance-testing",
+    "ai-development",
+    "atdd",
+    "code-quality",
+    "crap",
+    "dae",
+    "disciplined-agentic-engineering",
+    "engineering",
+    "given-when-then",
+    "methodology",
+    "mutation-testing",
+    "tdd"
+  ],
   "decarchy": {
     "lifecycles": {
       "command": "python3",
       "args": [
-        "${CLAUDE_PLUGIN_ROOT}/scripts/dae_lifecycle.py"
+        "${CLAUDE_PLUGIN_ROOT}/skills/dae-core/scripts/dae_lifecycle.py"
       ]
     }
   },

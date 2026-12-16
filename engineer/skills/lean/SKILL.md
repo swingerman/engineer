@@ -3,6 +3,8 @@ name: lean
 description: Use to formally verify real code with Lean 4. Model a function or state machine as written, prove an invariant for every input, and reproduce any counterexample as a failing test. Dispatched by /engineer.harden for all-inputs invariants (parsers, maskers, money math, permission predicates); also usable directly. Triggers — "/engineer.lean", "use lean to verify X", "prove X can't happen", "lean-verify this code".
 ---
 
+> `${DAE_CORE}` = the `dae-core` skill directory: `../dae-core` next to this skill, or `${CLAUDE_PLUGIN_ROOT}/skills/dae-core` on Claude Code (see `dae-core/SKILL.md`).
+
 # Lean
 
 Lean is only useful here if the proof actually compiles. Don't hand back
@@ -91,7 +93,7 @@ visibility into where you are, not just a final answer.
    and passes after.** State it in those terms: the test is what proves the
    bug was real and the fix works. Opening a PR is an external write. Propose
    the draft PR and wait for the human's OK
-   (`${CLAUDE_PLUGIN_ROOT}/references/handoff-dispatch.md`). When
+   (`${DAE_CORE}/references/handoff-dispatch.md`). When
    `/engineer.harden` dispatched you, don't propose one: return the verdict and
    the reproduction, and harden pins and fixes on the feature branch.
 7. **Track what's still open.** Some invariants won't be provable yet (need

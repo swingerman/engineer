@@ -35,7 +35,7 @@ let shownDir: string | undefined
 let ticker: { cancel: () => void } | undefined
 
 function py($: $, script: string, ...args: string[]) {
-  return $.process.run(['python3', `${$.plugin.root}/scripts/${script}`, ...args], { timeoutMs: 60_000 })
+  return $.process.run(['python3', `${$.plugin.root}/skills/dae-core/scripts/${script}`, ...args], { timeoutMs: 60_000 })
 }
 
 function alert($: $, text: string) {
