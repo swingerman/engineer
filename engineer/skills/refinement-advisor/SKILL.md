@@ -47,7 +47,6 @@ code quality itself (`refine`).
 | `engineer:atdd-mutate` | CP8 | Do the tests fail when the code is wrong? | medium |
 | `/engineer.tlaplus` | CP8 | Can **some interleaving or sequence of events** break an invariant? | high |
 | `/engineer.lean` | CP8 | Does an invariant hold **for every input**, including unbounded ones? | high |
-| UI exploration (property-based, only if the project has a tool for it) | CP8 | Do ambient, invariant and bounded-response properties hold over random action sequences, which scenario specs never reach? | high |
 
 **Every tool in scope gets a verdict, `recommend` or `skip`, with a reason.**
 Nothing runs by default. A cheap tool that can't find anything in this diff is
@@ -90,8 +89,6 @@ exercise it. That's where a weak assertion hides. Skip when:
 
 Races don't raise complexity metrics, so a low CRAP score says nothing here.
 Recommend TLA+ based on the shape of the code, not on the risk score.
-
-**UI exploration** (only when the project provides a property-based UI testing tool; otherwise `skip` and say so): recommend when the diff adds interactive, stateful UI (multi-step flows, async loading, optimistic updates) and the specs are scenario-only. Name the properties in the vocabulary's terms: ambient properties, an invariant, a bounded response with its deadline, a resource-leak limit, and the stall bound. Skip for static pages and pure style changes.
 
 **`lean`**: recommend when there is a claim of the form "for all inputs X, P
 holds", about pure logic:
