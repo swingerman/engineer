@@ -151,6 +151,12 @@ Instruct it to:
   the checkpoint exists to avoid. Escalate to the team lead only on: a spec that
   looks wrong, a green test turning red, or `manifest.autonomy.stuck_loop_threshold`
   consecutive rounds with no test moving to green (the no-progress stop).
+- **Do not reformat code you did not change.** No repo-wide formatter or
+  prettier pass; format only the files you edit. A noisy diff makes every
+  later reviewer read more.
+- **Work in slices.** Under a coordinator the loop is split into fresh agents
+  per slice (`coordinator.md`, Loop caps): do your slice, commit, write the
+  handoff, stop. Do not carry on into the next slice in the same context.
 - **The loop is capped.** `max_rounds` = 2 × the acceptance tests failing at
   the start. Each round should close one, so hitting the cap means something is
   wrong: stop, record the still-red tests, set `human_action_needed: yes`.

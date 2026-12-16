@@ -115,6 +115,13 @@ For each segment, in order:
    dispatch a fresh node with the partial handoff and the results instead. A
    yielded loop (the gauntlet) runs under the node's declared cap, and you count
    the rounds.
+
+   **Do not continue a bloated node.** Every continuation re-reads the node's
+   whole context. When a node reports over ~250k tokens of context, or has
+   been continued three times, dispatch a fresh node with the partial handoff
+   plus only the new input instead. A gauntlet round is the same: a fresh
+   builder gets the gap, the files to touch and the capture command, nothing
+   else, so `max_rounds` counts nodes.
 4. **After each node returns**, check the outside evidence before anything else:
    - `dae_handoff.py <feature-dir> --through <cp>`: the handoff exists, is
      complete, every criterion is met, and Principle 7 holds (CP6 ≠ CP5,
@@ -127,7 +134,9 @@ For each segment, in order:
    nothing.
 5. **Record the actual result** for each node (node, agent_id, status, rounds,
    tokens and minutes when the host reports them). Write them under `actual:` in
-   `run-graph.yml` once per segment, not per node.
+   `run-graph.yml` once per segment, not per node. Sum the segment against its
+   estimate at each boundary. A node over 3× its estimate is reported in one
+   line when it returns, before the next dispatch, not only at close.
 6. **Tracker sync** is not the coordinator's job when the engineer mods load:
    their handoff-write hook dispatches it on every handoff write, in the
    background. You can tell the mods are loaded because the
@@ -208,6 +217,12 @@ The rule is in `graph-shapes.md`. These are the numbers each loop declares:
 | CP8 kill mutants | survivors at the start | a round kills nothing |
 | Node retry (failure handling) | 1 | — (a retry is a single attempt) |
 
+**A loop node is split by unit of work.** A loop over N slices, scenarios or
+files runs as one fresh agent per slice (or per few small ones), not one agent
+for all of them. State passes only through the handoff file and git commits. A
+node hands off by itself at ~250k of context. The green-loop cap above is split
+across the nodes, not multiplied per node.
+
 When a loop is capped, stop the segment. Never start a second loop over the same
 work to get around the cap.
 
@@ -216,6 +231,11 @@ work to get around the cap.
 The estimates are priors. Calibrate them against `actual:` in the last two or
 three features' `run-graph.yml`, not all of them:
 
+- **Ledger first.** Where `mcp__engineer__cost_ledger` is listed, call it
+  before proposing and use its actuals per role × class × shape over these
+  priors. Name the metric in the proposal (fresh tokens or including cache
+  reads): cache reads dwarf fresh tokens on a long loop node, so the two are
+  not comparable.
 - **tokens** = Σ over nodes of (agents × per-agent prior). Rough priors are
   20–50k for an `economy` script-wrapper, 100–300k for an `inherit` skill node,
   50–100k per review lens or panel role, and 50–150k per loop round, multiplied
@@ -239,6 +259,9 @@ fits. Add these lines to Constraints:
     instead of spawning subagents.
   - agent_id: <run-<node-id>-<attempt>>. Write exactly this in your handoff.
   - Loop cap (loop nodes only): max_rounds <N>; stop on <no_progress>.
+  - Budget: max_tool_calls <N>. Write your output file (handoff, matrix) first
+    with what you have, then refine it. A node that dies on an error or the
+    turn limit must leave something the retry can build on.
   - Return: the handoff path, plus one line on anything the graph did not
     expect (N different from <expected>, a unit that would not decompose).
 ```
