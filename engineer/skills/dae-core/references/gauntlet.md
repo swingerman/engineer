@@ -172,6 +172,10 @@ A loop that stopped on `cap`, `no-progress` or `regression` sets
 `human_action_needed: yes` and names the open gap — that is the one case where
 the human is re-engaged, and by then the rounds show exactly what was tried.
 
+Grade feel and UX gaps with the terms in
+`${DAE_CORE}/references/vocabulary.md` (impact frame, hitstop, layout shift, information scent), each tied to a
+measurable difference from the bar.
+
 ## References
 
 - `${DAE_CORE}/references/parallelism.md` — the loop-until pattern; Tier-3 substrate; fork safety

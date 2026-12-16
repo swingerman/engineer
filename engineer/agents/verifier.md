@@ -24,6 +24,8 @@ Rules:
   verifier, write nothing; return findings.
 - A green test suite is not proof that the feature works. Without real-run
   evidence, CP7 is unmet.
+- A test that fails then passes on re-run with no code change is flaky. Report
+  it with its name and run counts, and never retry until green.
 - Report tool output as evidence. Never write "looks fine".
 
 Reply under ~1,500 tokens: the exit-criteria verdict, violation counts by kind,

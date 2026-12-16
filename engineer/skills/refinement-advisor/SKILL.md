@@ -84,6 +84,8 @@ exercise it. That's where a weak assertion hides. Skip when:
 - an explicit state machine or status enum with transitions, such as session
   phase, order status, or a connection lifecycle
 - multi-step protocols (handshake, cancel/redeliver, two-phase anything)
+- reliability machinery named in `${DAE_CORE}/references/vocabulary.md` (circuit
+  breaker, retry storm, backpressure with a bounded queue)
 
 Races don't raise complexity metrics, so a low CRAP score says nothing here.
 Recommend TLA+ based on the shape of the code, not on the risk score.
@@ -97,6 +99,11 @@ holds", about pure logic:
 - ordering, dedup, and merge functions
 - a state machine whose invariant must hold over unbounded counts or data. TLC
   only checks a finite model; Lean proves the general case.
+
+Name the property with `${DAE_CORE}/references/vocabulary.md` (safety, liveness,
+deadlock freedom, linearizability, idempotency, atomicity): the term fixes the
+invariant's shape and whether it is TLA+ or Lean. A fairness assumption is
+part of any liveness claim.
 
 Choose between TLA+ and Lean by the question: if you are asking "what if these
 happen in a different order", use TLA+. If you are asking "what if the input is

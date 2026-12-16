@@ -79,6 +79,12 @@ Flag any Given, When, or Then step that contains:
 - Protocols (WebSocket, gRPC, REST)
 - Internal events or signals
 
+**Vacuous or oracle-less steps** (terms: `${DAE_CORE}/references/vocabulary.md`):
+- A Then that cannot fail ("the page is displayed", "the request completes"):
+  it is vacuously true. Name the observable that would differ if it broke.
+- A Then with no expected value from the domain (the oracle problem): "the
+  total is correct" must say what the total is.
+
 ## What Is Acceptable
 
 Specs SHOULD use:
