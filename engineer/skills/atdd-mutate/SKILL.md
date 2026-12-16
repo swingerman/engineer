@@ -187,6 +187,12 @@ For each surviving mutant:
 2. Identify which behavior is unguarded
 3. Determine whether this represents a real test gap or an equivalent mutant
 
+A survivor in code the tests execute usually means a vacuously true assertion
+(it runs the path but would pass on any result), not a missing test. Strengthen
+the assertion before adding a new test. An oracle-less test is the same defect:
+name where the expected value comes from. Terms:
+`${DAE_CORE}/references/vocabulary.md`.
+
 **Equivalent mutants** are mutations that don't change observable behavior
 (e.g., changing `x = x + 0`). These can be ignored.
 

@@ -46,8 +46,8 @@ the check it triggers, where DAE uses it.
 |---|---|---|---|
 | vacuously true | passes because nothing exercised the condition | mutate the guarded code; the test must fail | spec-guardian; mutation; TLA+ model check |
 | oracle problem | the test cannot know the right answer | name the oracle: spec, reference impl, property, human | CP3 |
-| characterization test | pins what code does today, not what it should do | label it, never present it as an AC | fix; refactor |
-| flaky | passes and fails on the same code | quarantine with an owner and a date, never retry-until-green | CP7 |
+| characterization test | pins what code does today, not what it should do | label it, never present it as an AC | `refine` (CP6) |
+| flaky | passes and fails on the same code | quarantine with an owner and a date, never retry-until-green | `verifier` (CP7) |
 
 ## Adding a term
 

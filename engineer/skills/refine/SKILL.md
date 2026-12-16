@@ -9,6 +9,10 @@ description: Use after a feature's code is implemented and passing, to clean up 
 
 Charter-bound clean-up of a feature's changed code — Checkpoint 6. Modeled on Claude Code's stock `/simplify` (a three-subagent parallel review) with two layers the stock skill lacks: **charter validation** of every proposal, and **graceful breaking changes**.
 
+If code to be refined has no test pinning its behavior, write characterization
+tests first and label them as such: they pin what the code does today, they are
+not ACs, and they never justify a behavior change.
+
 The behavior contract (ACs + specs) is sacred — a refactor that breaks it is a category error. New shapes are introduced alongside old, never instead of.
 
 ## When to use
