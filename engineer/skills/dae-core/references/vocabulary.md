@@ -33,6 +33,7 @@ the check it triggers, where DAE uses it.
 |---|---|---|---|
 | safety | nothing bad ever happens | an invariant over every reachable state | TLA+ (finite) / Lean (all inputs) |
 | liveness | something good eventually happens | a temporal property (`<>`, leads-to) with a fairness assumption stated | TLA+ |
+| enabled action | an action that is possible in the current state | "Which actions are enabled here?" A state with none and no result reached is a dead end (deadlock). A generator must offer only enabled actions | TLA+; spec |
 | deadlock freedom | some action is always enabled until done | TLC deadlock check on the model | TLA+ |
 | starvation | one participant never gets its turn | liveness under weak or strong fairness; say which | TLA+ |
 | linearizability | each operation appears to take effect at one instant between call and return | check recorded histories against the sequential spec | TLA+ |
@@ -54,6 +55,7 @@ the check it triggers, where DAE uses it.
 
 | Term | Means | Check it triggers | Where |
 |---|---|---|---|
+| resource leak | a measure (heap, DOM nodes, event listeners) grows past a limit across a sliding window of activity | state metric, limit and window: "≤ N more nodes after any 60 s of use". A leak is a property, not a hunch | AC; CP8 exploration |
 | blast radius | what else breaks, and for whom, when this fails or changes | "List who is affected, and cap it: per-tenant, per-region, per-flag?" | plan; `fix` |
 | timeout budget | one deadline split across a call chain | "Does each hop's timeout fit inside its caller's?" | plan; TLA+ if retried |
 | retry storm | retries from many callers multiply load on a struggling dependency | "Backoff (wait longer after each failure) with jitter (randomness, so clients do not retry together), a retry cap and a retry budget?" | plan; TLA+ |
@@ -75,12 +77,18 @@ UI correctness as temporal formulas over a trace of observed states.
 | property | a rule that must hold in general, not for one example | "Can this AC be phrased as a rule over any sequence of actions, not one scenario?" | AC; spec |
 | invariant (`always`) | true in every state | one per feature: "never a blank screen", "total never negative" | AC; TLA+ safety |
 | response property (`eventually`, "leads-to") | a trigger is eventually followed by a result | "Pressed → spinner shown and eventually hidden": state the trigger, the result and a deadline | AC; TLA+ liveness |
+| bounded response (`eventually … within`) | a response with a deadline: the result must come within N ms, not just someday | "What is N?" An unbounded eventually can never be falsified by a finite run | AC; perceived latency budget |
 | ambient property | a free invariant every surface should satisfy | no uncaught exception, no unhandled rejection, no 4xx/5xx, no error log. Needs no feature knowledge | `interactive-ui.md`; CP7 |
 | observable state (extractor) | the part of state a property is allowed to read | "What can a test see?" A property over something unobservable is not a property | spec; critic |
+| swarm testing | each run leaves out a random subset of action types, so rare combinations get exercised instead of being drowned by common actions | when exploring, vary which actions are enabled per run, not only their order | CP8 exploration |
+| state fingerprint (state key) | what the test treats as "the same state" | "What makes two states identical?" Too fine and nothing repeats; too coarse and real differences hide | spec; exploration |
+| stall timeout | the app produces no event for too long, so the run calls it hung | every flow gets a stall bound; a silent hang is a violation, not a slow pass | AC; CP7 |
 | state-space exploration (fuzzing) | choose actions at random or systematically, check properties each step | CP8 candidate for UIs where scenario specs cover the happy path only | `refinement-advisor` |
 | counterexample trace | the exact action sequence that violated a property | every violation reports its trace, never just the symptom | CP7; `fix` |
+| delta debugging (ddmin) | shrink by deleting chunks of decreasing size and keeping any smaller sequence that still fails | shrink a failing trace or a failing input the same way; consecutive waits count as one, since a wait takes a varying number of states | `fix` Step 2 |
 | shrinking | reduce a failing trace to a minimal one that still fails | reduce before diagnosing; the shortest trace is the repro | `fix` Steps 2–3 |
 | deterministic replay | the same trace reaches the same state again | a bug without a replayable trace is not yet reproduced; if replay diverges, it is flaky | `fix`; CP7 |
+| reproduction rate | the share of replays that reproduce the failure; low means flaky | estimate it first, then demand enough clean runs to beat it: at 30% repro, three greens prove nothing | `fix`; CP7 |
 | calibration | measure how often a failure reproduces before trusting a fix | run the repro N times before and after; one green run proves nothing | `fix` |
 
 ## Design and delivery (CP4 plan, CP5 slices, CP6 refine)
