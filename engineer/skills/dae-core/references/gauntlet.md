@@ -93,6 +93,9 @@ Source of truth is `${DAE_CORE}/references/handoff-dispatch.md`.
 | `medium` | Auto-run; announce in one line ("gauntlet: 3 rounds vs `design/checkout-desktop.png`"). |
 | `high` | Auto-run silently; report the final verdict and the round table. |
 
+Under a coordinator each round's builder is a fresh node given only the gap,
+the files to touch and the capture command (`coordinator.md`, Serve yields).
+
 At every level the loop runs **round to round without asking**. The pause
 between rounds is exactly the babysitting this removes; the stop conditions are
 what keep it bounded.
