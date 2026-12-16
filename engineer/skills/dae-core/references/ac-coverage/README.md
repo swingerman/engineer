@@ -21,6 +21,7 @@ The checklists do **not** auto-create ACs without confirmation — the human alw
 | `auth-oauth.md` | Mention of "login", "OAuth", "auth", "session", "token", "SSO" |
 | `deploy-model.md` | Mention of "deploy", "staging", "production", "infra", "hosting" |
 | `interactive-ui.md` | UI feature a human operates: states, latency, optimistic updates, disclosure, feel |
+| `reliability.md` | A call to another service, queue or third party; load, retries, "SLO", "timeout", "outage" |
 | `accessibility.md` | UI feature targeting humans (not API-only) |
 | `data-migration.md` | Schema change, data backfill, "migrate", "rename column" |
 

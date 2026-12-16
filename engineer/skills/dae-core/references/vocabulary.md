@@ -49,6 +49,20 @@ the check it triggers, where DAE uses it.
 | characterization test | pins what code does today, not what it should do | label it, never present it as an AC | `refine` (CP6) |
 | flaky | passes and fails on the same code | quarantine with an owner and a date, never retry-until-green | `verifier` (CP7) |
 
+## Reliability (CP2 ACs, CP4 plan, CP8)
+
+| Term | Means | Check it triggers | Where |
+|---|---|---|---|
+| blast radius | what else breaks, and for whom, when this fails or changes | "List who is affected, and cap it: per-tenant, per-region, per-flag?" | plan; `fix` |
+| timeout budget | one deadline split across a call chain | "Does each hop's timeout fit inside its caller's?" | plan; TLA+ if retried |
+| retry storm | retries from many callers multiply load on a struggling dependency | "Backoff with jitter, a retry cap, and a retry budget?" | plan; TLA+ |
+| backpressure | a slow consumer slows or refuses the producer instead of buffering without bound | "What is the queue bound, and what happens when it is full: block, drop or reject?" | plan; AC |
+| load shedding | refusing some work on purpose to keep serving the rest | "Which work is dropped first, and what does the caller see?" | AC |
+| circuit breaker | stop calling a failing dependency, probe to recover | "Open, half-open and closed states, thresholds, and the user-visible fallback" | plan; TLA+ (state machine) |
+| bulkhead | separate resource pools so one failure cannot drain the others | "Which pools are shared that need not be?" | plan |
+| SLO | a target for a user-visible measure over a window | "Which measure, which window, and where is it observed?" Never "fast" or "reliable" | AC |
+| idempotency key | caller-supplied id that makes a retried write safe | "Where is the key stored, and for how long?" | plan; see Concurrency |
+
 ## Adding a term
 
 It must name the check it triggers and the place DAE reads it. If you cannot

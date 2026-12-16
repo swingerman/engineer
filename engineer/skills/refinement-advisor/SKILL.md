@@ -84,6 +84,8 @@ exercise it. That's where a weak assertion hides. Skip when:
 - an explicit state machine or status enum with transitions, such as session
   phase, order status, or a connection lifecycle
 - multi-step protocols (handshake, cancel/redeliver, two-phase anything)
+- reliability machinery named in `${DAE_CORE}/references/vocabulary.md` (circuit
+  breaker, retry storm, backpressure with a bounded queue)
 
 Races don't raise complexity metrics, so a low CRAP score says nothing here.
 Recommend TLA+ based on the shape of the code, not on the risk score.
