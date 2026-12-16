@@ -2,7 +2,7 @@
 
 **Be the product engineer. Hand agents the whole feature — and trust what comes back.**
 
-*Idea → acceptance criteria → spec → plan → code → verified PR. Every step gated by tools the agent can't argue with.*
+*An agentic SDLC. Idea → acceptance criteria → spec → plan → code → verified PR. Every step gated by tools the agent can't argue with.*
 
 [![GitHub stars](https://img.shields.io/github/stars/swingerman/engineer?style=social)](https://github.com/swingerman/engineer/stargazers)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)

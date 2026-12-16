@@ -5,14 +5,14 @@
     "email": ""
   },
   "metadata": {
-    "description": "Disciplined Agentic Engineering — one plugin for Claude Code (and any harness via npx skills): spec-driven, test-driven, charter-bound AI development, grounded in Uncle Bob's acceptance-test approach",
+    "description": "Disciplined Agentic Engineering — an agentic SDLC for Claude Code (and any harness via npx skills), idea to hardened PR: spec-driven, test-driven, charter-bound, grounded in Uncle Bob's acceptance-test approach",
     "version": "1.25.0"
   },
   "plugins": [
     {
       "name": "engineer",
       "source": "./engineer",
-      "description": "Disciplined Agentic Engineering (DAE) — one plugin: the checkpoint pipeline (intake → ACs → spec → plan → implement → verify → harden), ATDD workflow with differential mutation testing, and CRAP change-risk analysis. Deterministic guardrails over prompt rules.",
+      "description": "Disciplined Agentic Engineering (DAE) — an agentic SDLC in one plugin, idea to hardened PR: the checkpoint pipeline (intake → ACs → spec → plan → implement → verify → harden), ATDD workflow with differential mutation testing, and CRAP change-risk analysis. Deterministic guardrails over prompt rules.",
       "version": "0.41.0",
       "author": {
         "name": "Miklos"
