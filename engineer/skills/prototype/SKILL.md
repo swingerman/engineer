@@ -3,10 +3,12 @@ name: prototype
 description: Use to rough out a working thing fast, zero ceremony, before committing to the pipeline — the prototype IS the spec. Triggers — "/engineer.prototype", "prototype this", "quick prototype", "spike it", "rough it out", "throwaway version", "let's prototype".
 ---
 
+> `${DAE_CORE}` = the `dae-core` skill directory: `../dae-core` next to this skill, or `${CLAUDE_PLUGIN_ROOT}/skills/dae-core` on Claude Code (see `dae-core/SKILL.md`).
+
 # prototype
 
 The **prototype-first path** to a feature (see
-`${CLAUDE_PLUGIN_ROOT}/references/two-paths.md`). Build a **rough working thing
+`${DAE_CORE}/references/two-paths.md`). Build a **rough working thing
 fast** and **iterate it** — no feature list, no stories, just the concept and
 rounds — until it converges. No ACs, no plan, no tests, no gates, no gauntlet:
 there is nothing to grade against yet, because **the prototype is what
@@ -34,7 +36,7 @@ must be correct, tested, or hardened; grading a prototype with the gauntlet
 ## Workflow
 
 1. **Resolve + load** — methodology root + manifest via
-   `${CLAUDE_PLUGIN_ROOT}/scripts/dae_resolve.py` (see `references/resolving.md`).
+   `${DAE_CORE}/scripts/dae_resolve.py` (see `references/resolving.md`).
    Load `CHARTER.md` for the stack/conventions to build in, and the last ~15
    lines of `.engineer/prototypes.log` to soft-match against existing prototypes
    and Ready features (don't re-spike something that already exists).
@@ -66,7 +68,7 @@ must be correct, tested, or hardened; grading a prototype with the gauntlet
      `... | discarded | <why>`. The learning stays in the log.
    - **Convert to spec (promote)** — the concept has converged and earned a real
      build. This is the pivot from prototype-first into the pipeline (see
-     `${CLAUDE_PLUGIN_ROOT}/references/two-paths.md`):
+     `${DAE_CORE}/references/two-paths.md`):
      a. Invoke `feature-init` with `feature_intake { status: ready, ... }` —
         seed `outcome`/`title` from `PROTOTYPE.md`, carry `size` if obvious.
      b. Copy `prototypes/<slug>/` → `features/NNN-<slug>/prototype/` (**tracked**,
@@ -88,7 +90,7 @@ must be correct, tested, or hardened; grading a prototype with the gauntlet
 
 ## Handoff
 
-Promote emits per `${CLAUDE_PLUGIN_ROOT}/references/handoff-summary.md`,
+Promote emits per `${DAE_CORE}/references/handoff-summary.md`,
 `checkpoint: null` (pre-pipeline, like `discuss`). Iterate stays in the loop and
 emits nothing. Discard is recorded by the log line only.
 

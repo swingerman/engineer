@@ -123,10 +123,10 @@ test('a compacted DAE agent gets its role, checkpoint and handoff back', async (
   on('agent.spawn', () => ({ model: 'sonnet', agentId: 'b1' }))
   const kept = [{ role: 'user' as const, text: 'summary', toolUses: [] }]
   on('session.compact', () => ({ messages: kept }))
-  await $.agent.spawn({ subagentType: 'atdd:atdd-team', prompt: 'Checkpoint 5 for features/012-x' } as never)
+  await $.agent.spawn({ subagentType: 'engineer:atdd-team', prompt: 'Checkpoint 5 for features/012-x' } as never)
   await $.session.compact({ trigger: 'auto', agentId: 'b1', messages: kept } as never)
   const text = said(session.appended())
-  expect(text).toContain('Role: atdd:atdd-team')
+  expect(text).toContain('Role: engineer:atdd-team')
   expect(text).toContain('CP5')
   expect(text).toContain('Autonomy: medium')
   expect(text).toContain('features/012-x/handoffs/05-implement.md')

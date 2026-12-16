@@ -3,6 +3,8 @@ name: reorient
 description: Use mid-task when the working thread is lost — after a context compaction, a long agent run, or coming back to a feature unsure of the role, the current checkpoint, or the next action. Triggers — "/engineer.reorient", "reorient", "re-anchor", "what should I be doing right now", "I lost track", "where was I".
 ---
 
+> `${DAE_CORE}` = the `dae-core` skill directory: `../dae-core` next to this skill, or `${CLAUDE_PLUGIN_ROOT}/skills/dae-core` on Claude Code (see `dae-core/SKILL.md`).
+
 # reorient
 
 Restore the working contract mid-task. After a context compaction or a long
@@ -34,7 +36,7 @@ loading a feature not yet started (`prime-context`); validating artifacts
 ### Step 1 — Resolve and locate
 
 Resolve the methodology root + manifest via
-`${CLAUDE_PLUGIN_ROOT}/scripts/dae_resolve.py` (see `references/resolving.md`).
+`${DAE_CORE}/scripts/dae_resolve.py` (see `references/resolving.md`).
 Locate the feature (slug arg or branch name). If no feature is in scope, say so
 and suggest `next` instead. **Layout disambiguation:** if the project has BOTH a
 `features/NNN-*/` and a `specs/NNN-*/` tree (a speckit migration in progress),
@@ -52,7 +54,7 @@ Read, read-only, in this order:
 2. **Current checkpoint + exit criteria** — the Checkpoint Exit Contract
    (Foundation Design Section 8) for the checkpoint `progress.md` shows in
    progress: its goal, its exit criteria, and which are already met. Run
-   `${CLAUDE_PLUGIN_ROOT}/scripts/dae_progress.py <feature-dir>` and show its
+   `${DAE_CORE}/scripts/dae_progress.py <feature-dir>` and show its
    breadcrumb — the same pipeline-position line the checkpoint skills surface
    at Step 0.
 3. **Non-negotiables** — verification independence and charter-mandated
@@ -61,12 +63,12 @@ Read, read-only, in this order:
 4. **Current task + next action** — the `progress.md` CURRENT header.
 5. **Feature contract** — `feature.md` outcome + scope. Counters goal drift.
 
-Also run `${CLAUDE_PLUGIN_ROOT}/scripts/dae_handoff.py <feature-dir>` — report any
+Also run `${DAE_CORE}/scripts/dae_handoff.py <feature-dir>` — report any
 checkpoint marked done without a complete handoff as a discipline gap.
 
 **Done + unmerged.** A feature on its branch with `feature.md status: done` and no merged PR has its ship commit but isn't shipped. Show it as "awaiting merge" (next action: review/merge the PR), never as shipped.
 
-Also run `${CLAUDE_PLUGIN_ROOT}/scripts/dae_reconcile.py <feature-dir>` (read-only):
+Also run `${DAE_CORE}/scripts/dae_reconcile.py <feature-dir>` (read-only):
 if it reports `needs_reconcile: true`, this feature's PR is already merged (`gh`-detected —
 covers squash-merge and `git.manual`) and the local state is stale. Do **not** re-anchor on
 a phantom in-progress checkpoint — surface that it shipped and recommend `/engineer.post-merge`

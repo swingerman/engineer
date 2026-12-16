@@ -3,6 +3,8 @@ name: arch-check
 description: Use to check a feature's code against the charter's architecture rules — dependency layering, cycles, forbidden patterns, file naming, file size. Triggers — "/engineer.arch-check", "architecture check", "check architecture fitness", "does this follow the charter", "check layering".
 ---
 
+> `${DAE_CORE}` = the `dae-core` skill directory: `../dae-core` next to this skill, or `${CLAUDE_PLUGIN_ROOT}/skills/dae-core` on Claude Code (see `dae-core/SKILL.md`).
+
 # arch-check
 
 Run the charter architecture fitness check — Checkpoint 7 (Light Verify),
@@ -26,24 +28,24 @@ violation).
 ### Step 0 — Entry gate
 
 Verify the prior checkpoint is complete: run
-`${CLAUDE_PLUGIN_ROOT}/scripts/dae_handoff.py <feature-dir> --through 6`. On a
+`${DAE_CORE}/scripts/dae_handoff.py <feature-dir> --through 6`. On a
 non-zero exit, **stop** and surface the gap to the human.
 
-Verify branch hygiene: run `${CLAUDE_PLUGIN_ROOT}/scripts/dae_branch.py <feature-dir>`.
+Verify branch hygiene: run `${DAE_CORE}/scripts/dae_branch.py <feature-dir>`.
 On a non-zero exit, **stop** and surface the message to the human — switch
 branches and re-invoke. The check honors the `git.manual: true` manifest
 opt-out.
 
 After the gate passes, show the **pipeline breadcrumb**: run
-`${CLAUDE_PLUGIN_ROOT}/scripts/dae_progress.py <feature-dir>` and present its
+`${DAE_CORE}/scripts/dae_progress.py <feature-dir>` and present its
 output to the human — it shows where this checkpoint sits in the DAE pipeline.
 The breadcrumb is advisory: a non-zero exit or a missing `progress.md` never
 blocks the skill. Then create one TodoWrite todo per workflow step below. See
-`${CLAUDE_PLUGIN_ROOT}/references/progress-indicator.md`.
+`${DAE_CORE}/references/progress-indicator.md`.
 
 ### Step 1 — Run the check
 
-Run `${CLAUDE_PLUGIN_ROOT}/scripts/dae_arch.py <methodology-root>` (add `--full`
+Run `${DAE_CORE}/scripts/dae_arch.py <methodology-root>` (add `--full`
 for a whole-project audit). If it reports "no `architecture:` section", tell the
 user the charter has no machine-readable architecture rules yet and stop.
 
@@ -61,7 +63,7 @@ Read `manifest.verify_app`. Unless it is `none`, invoke that project skill
 (`.claude/skills/<verify_app>/SKILL.md`) for this feature's feature-map rows:
 Launch → Doctor → Drive → Evidence → Cleanup, writing evidence to
 `features/<slug>/evidence/`. No row for this feature → add it first (see
-`${CLAUDE_PLUGIN_ROOT}/references/verify-app-skill.md`). A failing run is a
+`${DAE_CORE}/references/verify-app-skill.md`). A failing run is a
 verification failure, not a skip. For features created on or after the
 cutoff, `dae_handoff.py` refuses a CP7 handoff that has no `real_run` block
 with existing evidence files. Passing tests don't count. Older features pass
@@ -89,7 +91,7 @@ the source of truth — see `engineer/skills/plan/references/runbook-template.md
 
 ### Step 4 — Handoff
 
-Emit a summary per `${CLAUDE_PLUGIN_ROOT}/references/handoff-summary.md`.
+Emit a summary per `${DAE_CORE}/references/handoff-summary.md`.
 `checkpoint: 7`; the `exit_criteria` block asserts the architecture-fitness
 criterion with `verified_by: tool` and the `dae_arch.py` exit status as evidence,
 and carries crap-analyzer's summary as a `crap_results` block (`max_crap`,

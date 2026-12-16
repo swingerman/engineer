@@ -3,6 +3,8 @@ name: refinement-advisor
 description: Use to decide which refinement and hardening tools are worth running on a set of changes — refine, crap-analyzer, arch-check, introversion scan, mutation testing, TLA+ model checking, Lean proofs — and on which files, with the invariant to check. Triggers — "/engineer.refinement-advisor", "what should we harden", "which checks fit this diff", "is this worth TLA+ / Lean", "should we model-check this", "how do I harden this change". Called by /engineer.harden at CP8; also usable ad hoc on any diff, in or out of the pipeline.
 ---
 
+> `${DAE_CORE}` = the `dae-core` skill directory: `../dae-core` next to this skill, or `${CLAUDE_PLUGIN_ROOT}/skills/dae-core` on Claude Code (see `dae-core/SKILL.md`).
+
 # refinement-advisor
 
 Reads a diff and recommends which of the DAE refinement/hardening tools to run,
@@ -42,7 +44,7 @@ code quality itself (`refine`).
 | `crap-analyzer` | CP7 | Where does high complexity meet low test coverage? | low |
 | `/engineer.arch-check` | CP7 | Does it respect the charter's layering and naming? | low |
 | introversion scan (`dae_introvert.py`) | CP8 | Can a test pass without asserting anything? | low |
-| `atdd:atdd-mutate` | CP8 | Do the tests fail when the code is wrong? | medium |
+| `engineer:atdd-mutate` | CP8 | Do the tests fail when the code is wrong? | medium |
 | `/engineer.tlaplus` | CP8 | Can **some interleaving or sequence of events** break an invariant? | high |
 | `/engineer.lean` | CP8 | Does an invariant hold **for every input**, including unbounded ones? | high |
 
@@ -64,7 +66,7 @@ numbers instead.
 **Introversion scan**: recommend when test files were added or changed. Skip
 when no tests changed (there is nothing new to scan).
 
-**Mutation (`atdd:atdd-mutate`)**: recommend when the change adds or alters
+**Mutation (`engineer:atdd-mutate`)**: recommend when the change adds or alters
 branching logic (conditions, loops, error paths, boundaries) **and** tests
 exercise it. That's where a weak assertion hides. Skip when:
 - the change is config, docs, markup, styling, generated code, or trivial
@@ -119,7 +121,7 @@ refinement-advisor — <scope>  (<N> files changed, stage: <stage>)
 | Tool | Verdict | Target | Why | Invariant / focus |
 |---|---|---|---|---|
 | tlaplus | recommend | ResidentialProxyHttpClient::get() | bounded retry loop, 4 exit paths | attempt ≤ 3; every path returns or throws |
-| atdd:atdd-mutate | recommend | ResidentialProxyHttpClient.php | new retry/error branches, covered by 4 tests | — |
+| engineer:atdd-mutate | recommend | ResidentialProxyHttpClient.php | new retry/error branches, covered by 4 tests | — |
 | lean | recommend | ResidentialProxyHttpClient::getMaskedProxyUrl() | regex masker, unbounded input shapes | output never contains the password substring |
 | introversion scan | recommend | tests/Unit/Http/* | 2 new test files | — |
 | crap-analyzer | skip | — | CP7 already ran on these commits (max CRAP 6) | — |
@@ -134,7 +136,7 @@ is next."
 ## Who decides: autonomy
 
 Autonomy controls **who makes the call**, never which checks are sound. Use
-the effective autonomy from `${CLAUDE_PLUGIN_ROOT}/references/handoff-dispatch.md`:
+the effective autonomy from `${DAE_CORE}/references/handoff-dispatch.md`:
 the feature's `autonomy_level`, capped by any `manifest.autonomy.path_overrides`
 that match the changed files. For a fix record, which has no `autonomy_level`,
 start from `manifest.autonomy.default_level` and apply the same path caps. A
@@ -197,12 +199,12 @@ harden can record it in `harden_results.advisor`.
 ## Handoff
 
 Off-pipeline: `checkpoint: null`. When run standalone on a feature, emit a
-short handoff per `${CLAUDE_PLUGIN_ROOT}/references/handoff-summary.md` with
+short handoff per `${DAE_CORE}/references/handoff-summary.md` with
 `recommended_next` set to the highest-value pick. When called from `harden`,
 return the picks inline and write no handoff.
 
 ## References
 
 - `/engineer.harden`: the CP8 consumer
-- `${CLAUDE_PLUGIN_ROOT}/references/gauntlet.md`: the other quality bar (visual/qualitative); not in this toolbox
+- `${DAE_CORE}/references/gauntlet.md`: the other quality bar (visual/qualitative); not in this toolbox
 - `/engineer.tlaplus`, `/engineer.lean`: the formal-verification skills; each has a "Verifying real code" workflow

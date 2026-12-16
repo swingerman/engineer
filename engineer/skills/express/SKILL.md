@@ -3,9 +3,11 @@ name: express
 description: Use to build an XS (express-lane) feature in one pass — intake→implement→verify in a single context, no handoff chain, code-first. Triggers — "/engineer.express", "express build", building a feature whose gate_profile.lane is express.
 ---
 
+> `${DAE_CORE}` = the `dae-core` skill directory: `../dae-core` next to this skill, or `${CLAUDE_PLUGIN_ROOT}/skills/dae-core` on Claude Code (see `dae-core/SKILL.md`).
+
 # express
 
-The **express lane** for `size: XS` features (`${CLAUDE_PLUGIN_ROOT}/references/express-lane.md`).
+The **express lane** for `size: XS` features (`${DAE_CORE}/references/express-lane.md`).
 One born-die agent runs **intake → implement → verify in a single context** — no
 CP2→CP8 handoff chain, no sub-agents, no `acs.md`/`spec.md`/`plan.md`. The
 acceptance test is the spec; docs stay capped below code. Same tracker row and
@@ -29,9 +31,9 @@ you find yourself here on one of them, **escalate** (Step 5).
 
 Do the whole thing in one context. **No sub-agents, no inter-phase handoffs.**
 
-0. **Resolve + branch** — root + manifest via `${CLAUDE_PLUGIN_ROOT}/scripts/dae_resolve.py`;
+0. **Resolve + branch** — root + manifest via `${DAE_CORE}/scripts/dae_resolve.py`;
    load `feature.md` + `CHARTER.md` (+ `prototype/` if `in-place`). Enforce branch
-   hygiene via `${CLAUDE_PLUGIN_ROOT}/scripts/dae_branch.py`. **Re-check the
+   hygiene via `${DAE_CORE}/scripts/dae_branch.py`. **Re-check the
    guardrails** — charter-flagged or `autonomy_level: low` → stop, hand to the
    full pipeline (`discover-acs`); express is not for those.
 1. **Pin behavior (test = spec)** — write **one** Given/When/Then acceptance test
@@ -42,7 +44,7 @@ Do the whole thing in one context. **No sub-agents, no inter-phase handoffs.**
    the diff is not self-evident. Prototype `in-place`: the prototype code *is* the
    start — clean it, don't rewrite.
 3. **Verify (light)** — run the deterministic gates: the acceptance test + CRAP +
-   `${CLAUDE_PLUGIN_ROOT}/scripts/dae_ontology.py` + `dae_arch` +
+   `${DAE_CORE}/scripts/dae_ontology.py` + `dae_arch` +
    `dae_prose.py --changed <feature-dir>` (no judgment prose pass). LLM attention
    only on red. No mutation, no gauntlet, no review-panel.
 4. **Code-over-doc check** — non-code doc chars must not exceed code chars for
@@ -53,19 +55,19 @@ Do the whole thing in one context. **No sub-agents, no inter-phase handoffs.**
    to `discover-acs`/`plan`, **keep the tracker row and branch**. Never downgrade
    silently.
 6. **Ship commit, then land** — before the PR, run
-   `${CLAUDE_PLUGIN_ROOT}/scripts/dae_ship.py <feature-dir> --lane express`
+   `${DAE_CORE}/scripts/dae_ship.py <feature-dir> --lane express`
    and commit its writes (`feature.md status: done`, `progress.md`, roadmap
    `shipped`) plus any verify-app feature-map row and in-repo session-summary
    entry as the branch's last commit (`ship: <slug>`). Main then shows `done`
    exactly when the PR merges. Open the PR; update the tracker row via the driver
    (`references/tracker.md`). Back gate is `verify: light` — present it as a
-   choice point (`${CLAUDE_PLUGIN_ROOT}/references/choice-points.md`): recommend
+   choice point (`${DAE_CORE}/references/choice-points.md`): recommend
    merge on green gates, `autonomy_level`-dialed. Honor the external-write gate
    (PR merge is human unless `verify: auto` + `dae_mergeready` green).
 
 ## Handoff
 
-Emit per `${CLAUDE_PLUGIN_ROOT}/references/handoff-summary.md`. One handoff for
+Emit per `${DAE_CORE}/references/handoff-summary.md`. One handoff for
 the whole lane (not one per phase) — **`checkpoint: null`**: express is *off the
 numbered pipeline* (like `discuss`/`prototype`), so it carries no CP2→CP8 stop
 and its deterministic gates — not an independent LLM reviewer — are the verifier
@@ -77,8 +79,8 @@ tripped and pointing at `discover-acs` (CP2 onward).
 
 ## References
 
-- `${CLAUDE_PLUGIN_ROOT}/references/plain-prose.md`: write every artifact this skill produces to these rules
-- `${CLAUDE_PLUGIN_ROOT}/references/express-lane.md` — the XS contract, guardrails, ratchet
-- `${CLAUDE_PLUGIN_ROOT}/references/gate-profile.md` — the `size` dial (XS = this lane)
-- `${CLAUDE_PLUGIN_ROOT}/references/choice-points.md` — the projection that sized it XS + the back-gate choice point
+- `${DAE_CORE}/references/plain-prose.md`: write every artifact this skill produces to these rules
+- `${DAE_CORE}/references/express-lane.md` — the XS contract, guardrails, ratchet
+- `${DAE_CORE}/references/gate-profile.md` — the `size` dial (XS = this lane)
+- `${DAE_CORE}/references/choice-points.md` — the projection that sized it XS + the back-gate choice point
 - Sister skills: `feature-init` (creates the XS feature), `discover-acs` (the escalation target), `prototype` (the `in-place` seed).

@@ -3,6 +3,8 @@ name: tlaplus
 description: Use to model-check real code or a design with TLA+ and TLC. Model retries, locks, async flows, protocols or state machines as written, check invariants over every interleaving, and reproduce any counterexample trace as a failing test. Dispatched by /engineer.harden for concurrency- and ordering-shaped risks; also usable directly, including to spec a design before building it. Triggers — "/engineer.tlaplus", "use TLA+ to verify X", "model-check X for races/deadlocks", "write a TLA+ spec for this protocol".
 ---
 
+> `${DAE_CORE}` = the `dae-core` skill directory: `../dae-core` next to this skill, or `${CLAUDE_PLUGIN_ROOT}/skills/dae-core` on Claude Code (see `dae-core/SKILL.md`).
+
 # TLA+
 
 TLA+ earns its keep by finding the counterexample you didn't think of. Don't
@@ -97,7 +99,7 @@ list and post progress as you go — this runs long.
    and passes after.** State it in those terms: the test is what proves the
    bug was real and the fix works. Opening a PR is an external write. Propose
    the draft PR and wait for the human's OK
-   (`${CLAUDE_PLUGIN_ROOT}/references/handoff-dispatch.md`). When
+   (`${DAE_CORE}/references/handoff-dispatch.md`). When
    `/engineer.harden` dispatched you, don't propose one: return the verdict and
    the reproduction, and harden pins and fixes on the feature branch.
 7. **Track what's still open** ("held up: X") rather than silently dropping

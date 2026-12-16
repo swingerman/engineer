@@ -3,6 +3,8 @@ name: post-merge
 description: Use immediately after a PR is merged to clean up the local feature branch and resync main. Triggers — "/engineer.post-merge", "did we merge", "did we push", "PR merged", "post-merge cleanup", or right after a `gh pr merge` succeeds in the same session.
 ---
 
+> `${DAE_CORE}` = the `dae-core` skill directory: `../dae-core` next to this skill, or `${CLAUDE_PLUGIN_ROOT}/skills/dae-core` on Claude Code (see `dae-core/SKILL.md`).
+
 # post-merge
 
 The branch-hygiene skill that runs **immediately** after a PR merges — not deferred to the next session. `next` and `session-summary` already catch a stale branch at session boundaries (v1.7.1); `post-merge` closes the gap in between, where users were still asking *"are we still on the feature branch?"* mid-session.
@@ -16,7 +18,7 @@ The branch-hygiene skill that runs **immediately** after a PR merges — not def
 
 ## Workflow
 
-1. **Resolve + identify merged branch.** Resolve the methodology root via `${CLAUDE_PLUGIN_ROOT}/scripts/dae_resolve.py`. Get the current branch (`git branch --show-current`). If it's `main`/`master`/the repo's default branch, there's nothing to clean — stop and report.
+1. **Resolve + identify merged branch.** Resolve the methodology root via `${DAE_CORE}/scripts/dae_resolve.py`. Get the current branch (`git branch --show-current`). If it's `main`/`master`/the repo's default branch, there's nothing to clean — stop and report.
 
 2. **Probe merge state.** Run `git fetch origin --quiet`, then check whether the current branch has been merged:
    - **GitHub-side check** (preferred when `gh` is available): `gh pr view --json state,mergedAt,headRefName --jq '.state'` for the PR linked to this branch. State of `MERGED` is the strongest signal.
@@ -39,7 +41,7 @@ The branch-hygiene skill that runs **immediately** after a PR merges — not def
    `status: done` on main, so **post-merge writes nothing tracked on main** and
    leaves `git status` clean. Run
    ```
-   ${CLAUDE_PLUGIN_ROOT}/scripts/dae_reconcile.py <merged-feature-dir>
+   ${DAE_CORE}/scripts/dae_reconcile.py <merged-feature-dir>
    ```
    read-only. `needs_reconcile: false` = done, nothing to do. Only for legacy,
    onboarded and `git.manual` features that never got a ship commit
@@ -56,7 +58,7 @@ The branch-hygiene skill that runs **immediately** after a PR merges — not def
    post-merge only if the log is outside the repo, or the feature had no ship
    commit; the entry then goes external-only, never a new commit on main.
 
-7. **Handoff.** Emit a summary per `${CLAUDE_PLUGIN_ROOT}/references/handoff-summary.md`. `checkpoint: null`; `artifacts: []`; `human_action_needed: no`. The handoff records: the merged branch name, the PR URL (if known), and the new HEAD commit. `recommended_next` points at `/engineer.next` if the feature is shipped, or the relevant fix/session continuation otherwise.
+7. **Handoff.** Emit a summary per `${DAE_CORE}/references/handoff-summary.md`. `checkpoint: null`; `artifacts: []`; `human_action_needed: no`. The handoff records: the merged branch name, the PR URL (if known), and the new HEAD commit. `recommended_next` points at `/engineer.next` if the feature is shipped, or the relevant fix/session continuation otherwise.
 
 ## Autonomy dispatch
 
@@ -74,6 +76,6 @@ The branch-hygiene skill that runs **immediately** after a PR merges — not def
 
 ## References
 
-- `${CLAUDE_PLUGIN_ROOT}/references/handoff-summary.md` — handoff schema
-- `${CLAUDE_PLUGIN_ROOT}/references/handoff-dispatch.md` — autonomy-driven dispatch rule
+- `${DAE_CORE}/references/handoff-summary.md` — handoff schema
+- `${DAE_CORE}/references/handoff-dispatch.md` — autonomy-driven dispatch rule
 - Sister skills: `next` (session-start stale-branch backstop), `session-summary` (session-end stale-branch backstop), `progress-log` (tracker propagation)
