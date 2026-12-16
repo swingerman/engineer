@@ -47,6 +47,7 @@ the check it triggers, where DAE uses it.
 | vacuously true | passes because nothing exercised the condition | mutate the guarded code; the test must fail | spec-guardian; mutation; TLA+ model check |
 | oracle problem | the test cannot know the right answer | name the oracle: spec, reference impl, property, human | CP3 |
 | characterization test | pins what code does today, not what it should do | label it, never present it as an AC | `refine` (CP6) |
+| golden test | saves known-good output and checks later output still matches | freeze it before a refactor of anything with rich output; review a changed golden as a behavior change, never auto-update | `refine` (CP6) |
 | flaky | passes and fails on the same code | quarantine with an owner and a date, never retry-until-green | `verifier` (CP7) |
 
 ## Reliability (CP2 ACs, CP4 plan, CP8)
@@ -55,7 +56,7 @@ the check it triggers, where DAE uses it.
 |---|---|---|---|
 | blast radius | what else breaks, and for whom, when this fails or changes | "List who is affected, and cap it: per-tenant, per-region, per-flag?" | plan; `fix` |
 | timeout budget | one deadline split across a call chain | "Does each hop's timeout fit inside its caller's?" | plan; TLA+ if retried |
-| retry storm | retries from many callers multiply load on a struggling dependency | "Backoff with jitter, a retry cap, and a retry budget?" | plan; TLA+ |
+| retry storm | retries from many callers multiply load on a struggling dependency | "Backoff (wait longer after each failure) with jitter (randomness, so clients do not retry together), a retry cap and a retry budget?" | plan; TLA+ |
 | backpressure | a slow consumer slows or refuses the producer instead of buffering without bound | "What is the queue bound, and what happens when it is full: block, drop or reject?" | plan; AC |
 | load shedding | refusing some work on purpose to keep serving the rest | "Which work is dropped first, and what does the caller see?" | AC |
 | circuit breaker | stop calling a failing dependency, probe to recover | "Open, half-open and closed states, thresholds, and the user-visible fallback" | plan; TLA+ (state machine) |
@@ -70,6 +71,7 @@ UI correctness as temporal formulas over a trace of observed states.
 
 | Term | Means | Check it triggers | Where |
 |---|---|---|---|
+| property-based test | checks a rule against many generated inputs, not a few hand-picked examples | "Name the rule; the generator supplies the cases." For pure logic, sort/parse/round-trip rules | spec; CP8 |
 | property | a rule that must hold in general, not for one example | "Can this AC be phrased as a rule over any sequence of actions, not one scenario?" | AC; spec |
 | invariant (`always`) | true in every state | one per feature: "never a blank screen", "total never negative" | AC; TLA+ safety |
 | response property (`eventually`, "leads-to") | a trigger is eventually followed by a result | "Pressed → spinner shown and eventually hidden": state the trigger, the result and a deadline | AC; TLA+ liveness |
@@ -80,6 +82,21 @@ UI correctness as temporal formulas over a trace of observed states.
 | shrinking | reduce a failing trace to a minimal one that still fails | reduce before diagnosing; the shortest trace is the repro | `fix` Steps 2–3 |
 | deterministic replay | the same trace reaches the same state again | a bug without a replayable trace is not yet reproduced; if replay diverges, it is flaky | `fix`; CP7 |
 | calibration | measure how often a failure reproduces before trusting a fix | run the repro N times before and after; one green run proves nothing | `fix` |
+
+## Design and delivery (CP4 plan, CP5 slices, CP6 refine)
+
+From "words that turn AI slop into production code" (@vineerpasam, Dec 2026):
+each term names a failure an agent produces by default and the shape that
+prevents it.
+
+| Term | Means | Check it triggers | Where |
+|---|---|---|---|
+| tracer bullet | the thinnest path that works end to end, before anything is polished | "Is slice 1 one thin path through every layer, or one whole layer?" Layers built whole rarely fit | plan Phasing; CP5 slice 1 |
+| deep module | a small interface hiding a lot of work | "How many things must a caller learn?" Many tiny wrappers, each doing almost nothing, is the defect | `reviewer` quality lens |
+| guard clause | check the bad case at the top and exit | "Is the main path flat?" Deep nesting of conditions is the defect | `reviewer` quality lens |
+| seam | a place where one part can be swapped without editing the code around it | "Where do tests plug in a fake?" Code calling a real service directly cannot be tested safely | plan Test strategy |
+| feature flag | ships code switched off, to turn on later for some or all users | "Is the replacement of working behavior flagged, off by default, with the old path kept?" | plan; `ac-coverage/reliability.md` |
+| single source of truth | each fact lives in exactly one place | "Where is this value defined? Everything else reads it." Copies drift, then disagree | plan Architecture; `consistency-check` |
 
 ## Adding a term
 

@@ -44,7 +44,7 @@ blocks the skill. Then create one TodoWrite todo per workflow step below. See
 7. **Generate `runbook.md` if the plan touches infra/operator steps** — provisioning (cloud project create, billing link, API enablement), secrets management, console-only configuration, manual DNS, deploy-day toggles. Use `references/runbook-template.md`. Each step has `[ ] human` or `[ ] agent` ownership, optional `command:` if runnable, and `evidence:` for completion. Deploy-related ACs (e.g. "site loads at staging URL") MUST NOT claim green until the runbook's prerequisite steps are checked off. If the plan has no infra/operator surface, skip — no empty file.
 8. **Handoff** — emit a summary.
 
-`plan.md` has **phasing (stages/slices), not a task list** — tasks emerge from specs (one spec = one TDD cycle), driven by `engineer:atdd-team`.
+`plan.md` has **phasing (stages/slices), not a task list**, and slice 1 is a tracer bullet: the thinnest path through every layer, not one layer built whole. Name the seams where tests will plug in fakes, and flag any replacement of working behavior (feature flag, old path kept) — terms in `${DAE_CORE}/references/vocabulary.md` — tasks emerge from specs (one spec = one TDD cycle), driven by `engineer:atdd-team`.
 
 ## Handoff
 

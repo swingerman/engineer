@@ -11,6 +11,7 @@ or runs under load. Surface as a batched opt-in/out during discover-acs Step 3
 - [ ] **Backpressure**: queue or buffer bound, and the full behavior (block, drop or reject).
 - [ ] **Load shedding**: what is refused first under overload, and what the caller sees.
 - [ ] **Idempotent writes**: the key, where it is stored, for how long.
+- [ ] **Rollback**: replacing working behavior ships behind a feature flag, off by default, old path kept until the new one is proven.
 - [ ] **Recovery**: after the dependency returns, does the system return to normal without a restart?
 
 ## When NOT to use this checklist

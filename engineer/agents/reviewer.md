@@ -15,7 +15,9 @@ reviewers.
   utilities. The brief may include `dae_dup.py` findings. Treat them as one
   signal alongside your own judgment.
 - **quality**: clarity, structure, naming, incidental complexity,
-  maintainability.
+  maintainability. Flag shallow modules (many tiny wrappers that each do almost
+  nothing: prefer one small interface hiding the complexity), deep nesting
+  that guard clauses would flatten, and one fact defined in several places.
 - **efficiency**: redundant computation, repeated lookups, visible performance
   smells.
 
