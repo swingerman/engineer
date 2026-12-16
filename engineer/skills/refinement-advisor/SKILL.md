@@ -98,6 +98,11 @@ holds", about pure logic:
 - a state machine whose invariant must hold over unbounded counts or data. TLC
   only checks a finite model; Lean proves the general case.
 
+Name the property with `${DAE_CORE}/references/vocabulary.md` (safety, liveness,
+deadlock freedom, linearizability, idempotency, atomicity): the term fixes the
+invariant's shape and whether it is TLA+ or Lean. A fairness assumption is
+part of any liveness claim.
+
 Choose between TLA+ and Lean by the question: if you are asking "what if these
 happen in a different order", use TLA+. If you are asking "what if the input is
 weird", use Lean. If both apply, recommend both, each scoped to its own

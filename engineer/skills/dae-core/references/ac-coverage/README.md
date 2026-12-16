@@ -20,6 +20,7 @@ The checklists do **not** auto-create ACs without confirmation — the human alw
 | `web-seo.md` | Public web pages, HTML output, mention of "site", "page", "marketing" |
 | `auth-oauth.md` | Mention of "login", "OAuth", "auth", "session", "token", "SSO" |
 | `deploy-model.md` | Mention of "deploy", "staging", "production", "infra", "hosting" |
+| `interactive-ui.md` | UI feature a human operates: states, latency, optimistic updates, disclosure, feel |
 | `accessibility.md` | UI feature targeting humans (not API-only) |
 | `data-migration.md` | Schema change, data backfill, "migrate", "rename column" |
 
