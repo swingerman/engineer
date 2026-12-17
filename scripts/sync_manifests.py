@@ -6,14 +6,21 @@ plugin.json is the only hand-edited manifest; the version lives there alone.
   sync_manifests.py --check  fail if any differs, or a skill breaks the agentskills.io rules
   sync_manifests.py --tag vX fail unless the release tag equals the plugin version
 New harness = one function added to TARGETS (its packaging task).
+
+Non-Claude hosts have no `engineer:` namespace, so bare skill names (`plan`, `next`, `fix`) would collide
+with the user's own. They get dist/engineer/skills: the same skills renamed `engineer-<name>` with every
+cross-reference rewritten. Claude Code keeps engineer/skills untouched.
 """
-import json, re, sys
+import json, re, shutil, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PLUGIN = ROOT / "engineer/.claude-plugin/plugin.json"
 
 # Marketplace-only listing data; everything else is derived from plugin.json.
+DIST = "dist/engineer"
+SKILLS = ROOT / "engineer/skills"
+KEEP = {"dae-core"}  # already distinctive, and the `../dae-core` fallback path stays valid
 CATEGORY = "development-workflows"
 TAGS = ["methodology", "ai-development", "engineering-workflow", "spec-driven-design"]
 
@@ -46,7 +53,7 @@ def codex_marketplace(p):
         "interface": {"displayName": p["name"]},
         "plugins": [{
             "name": p["name"],
-            "source": {"source": "local", "path": "./engineer"},
+            "source": {"source": "local", "path": "./dist/engineer"},
             "policy": {"installation": "AVAILABLE", "authentication": "ON_INSTALL"},
             "category": "Coding",
         }],
@@ -64,7 +71,7 @@ def cursor_marketplace(p):
     return {
         "name": p["name"], "owner": {"name": p["author"]["name"]},
         "metadata": {"description": p["description"], "version": p["version"]},
-        "plugins": [{"name": p["name"], "source": "engineer", "description": p["description"]}],
+        "plugins": [{"name": p["name"], "source": DIST, "description": p["description"]}],
     }
 
 
@@ -75,12 +82,40 @@ def gemini_extension(p):
 
 TARGETS = {
     ".claude-plugin/marketplace.json": claude_marketplace,
-    "engineer/.codex-plugin/plugin.json": codex_plugin,
+    f"{DIST}/.codex-plugin/plugin.json": codex_plugin,
     ".agents/plugins/marketplace.json": codex_marketplace,
-    "engineer/.cursor-plugin/plugin.json": cursor_plugin,
+    f"{DIST}/.cursor-plugin/plugin.json": cursor_plugin,
     ".cursor-plugin/marketplace.json": cursor_marketplace,
     "gemini-extension.json": gemini_extension,
 }
+
+
+def prefixed_tree():
+    """{path under ROOT: (bytes, mode)} for dist/engineer/skills: renamed skills, references rewritten."""
+    names = sorted((d.name for d in SKILLS.iterdir() if d.is_dir()), key=len, reverse=True)
+    new = lambda n: n if n in KEEP else f"engineer-{n}"
+    alt = "|".join(map(re.escape, names))
+    tail = r"(?![\w-])"
+    rules = [  # /engineer.plan, engineer:plan, ../plan/, skills/plan/, `name: plan`
+        (re.compile(rf"/engineer\.({alt}){tail}"), lambda m: "/" + new(m[1])),
+        (re.compile(rf"(?<![\w.-])engineer:({alt}){tail}"), lambda m: new(m[1])),
+        (re.compile(rf"(\.\./|(?<![\w-])skills/)({alt})/"), lambda m: m[1] + new(m[2]) + "/"),
+        (re.compile(rf"^name: ({alt})$", re.M), lambda m: "name: " + new(m[1])),
+    ]
+    out = {}
+    for f in sorted(SKILLS.rglob("*")):
+        if not f.is_file():
+            continue
+        rel = f.relative_to(SKILLS)
+        dest = f"{DIST}/skills/{new(rel.parts[0])}/{Path(*rel.parts[1:])}"
+        data = f.read_bytes()
+        if f.suffix == ".md":
+            s = data.decode()
+            for rx, fn in rules:
+                s = rx.sub(fn, s)
+            data = s.encode()
+        out[dest] = (data, f.stat().st_mode & 0o777)
+    return out
 
 
 def skill_errors():
@@ -122,6 +157,19 @@ def main(argv):
         else:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(out)
+    tree = prefixed_tree()
+    root = ROOT / DIST / "skills"
+    if check:
+        have = {str(f.relative_to(ROOT)) for f in root.rglob("*") if f.is_file()} if root.exists() else set()
+        bad += [f"{r} is stale: run scripts/sync_manifests.py" for r, b in tree.items()
+                if r not in have or (ROOT / r).read_bytes() != b[0]]
+        bad += [f"{r} should not exist: run scripts/sync_manifests.py" for r in sorted(have - tree.keys())]
+    else:
+        shutil.rmtree(root, ignore_errors=True)
+        for r, (b, mode) in tree.items():
+            (ROOT / r).parent.mkdir(parents=True, exist_ok=True)
+            (ROOT / r).write_bytes(b)
+            (ROOT / r).chmod(mode)
     if bad:
         sys.exit("\n".join(bad))
 

@@ -75,3 +75,5 @@ Verified against current docs (VS Code agent-plugin reference, GitHub Copilot CL
 - Agents: Copilot documents `*.agent.md`; docs do not say Claude `agents/*.md` are read, and frontmatter (`model: inherit`, `disallowedTools`, `maxTurns`) has no documented mapping. Skipped (skills-only baseline). Untested.
 - Commands and shell hooks: dropped, per the decisions above. Not tested in a live VS Code / Copilot CLI.
 - Install: VS Code adds the repo via the `chat.plugins.marketplaces` setting; Copilot CLI via its marketplace-add command.
+
+**F3 resolved:** `scripts/sync_manifests.py` generates `dist/engineer/` (skills renamed `engineer-<name>`, references rewritten, `dae-core` unchanged). Codex, Cursor and Gemini (via the root `skills` symlink) point at it; Claude Code and Copilot's Claude-layout read keep `engineer/skills`. `npx skills` finds both trees from the repo root, so its install URL targets `dist/engineer`. Limits: `.py`/`.sh` strings and the dropped commands are not rewritten.

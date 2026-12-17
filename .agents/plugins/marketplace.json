@@ -8,7 +8,7 @@
       "name": "engineer",
       "source": {
         "source": "local",
-        "path": "./engineer"
+        "path": "./dist/engineer"
       },
       "policy": {
         "installation": "AVAILABLE",
