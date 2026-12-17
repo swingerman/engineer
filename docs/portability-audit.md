@@ -66,3 +66,12 @@ Fix by moving agent bodies and examples under a skill's `references/` (single co
 ## Status
 
 F2, F4, F5 (version + marketplace) fixed in the same PR: examples moved into `session-summary/references` and `reorient/references`, `refine` and `tlaplus` no longer reach outside their folder, `atdd-workflow` triggers narrowed, and `scripts/sync_manifests.py` now generates `.claude-plugin/marketplace.json` from `plugin.json` (CI: `--check`, `--tag`). Still open: F3 name prefixing (generator target for the harness tasks), README skill/agent counts.
+
+## Copilot / VS Code / Copilot CLI (task 2865)
+
+Verified against current docs (VS Code agent-plugin reference, GitHub Copilot CLI plugin docs): no new manifest needed.
+- VS Code auto-detects plugin format; Claude format = `.claude-plugin/plugin.json`. Copilot CLI marketplaces are read from `.github/plugin/marketplace.json` or `.claude-plugin/marketplace.json`. The existing generated `.claude-plugin/marketplace.json` already qualifies.
+- Skills: `name` must equal folder name (already linted).
+- Agents: Copilot documents `*.agent.md`; docs do not say Claude `agents/*.md` are read, and frontmatter (`model: inherit`, `disallowedTools`, `maxTurns`) has no documented mapping. Skipped (skills-only baseline). Untested.
+- Commands and shell hooks: dropped, per the decisions above. Not tested in a live VS Code / Copilot CLI.
+- Install: VS Code adds the repo via the `chat.plugins.marketplaces` setting; Copilot CLI via its marketplace-add command.
