@@ -209,4 +209,4 @@ Previously, every implementing skill ended with a passive handoff and the human 
 
 ## References
 
-- `engineer/skills/dae-core/scripts/dae_infra.py` — probe + auto-start + teardown of declared infra
+- `${DAE_CORE}/scripts/dae_infra.py` — probe + auto-start + teardown of declared infra

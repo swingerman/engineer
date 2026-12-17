@@ -69,4 +69,4 @@ The handoff MUST include the `exit_criteria` block asserting each of Checkpoint 
 - `${DAE_CORE}/references/parallelism.md`: Tier 2, parallel Agent calls in one message
 - `${DAE_CORE}/references/handoff-dispatch.md` — when to dispatch vs stop
 - [Foundation Design](https://www.notion.so/3585ecdee0e2811bbc67ff4913c03207) — charter format, verification independence
-- `engineer/skills/dae-core/references/handoff-dispatch.md` — infra-ensure-before-stop rule
+- `${DAE_CORE}/references/handoff-dispatch.md` — infra-ensure-before-stop rule
