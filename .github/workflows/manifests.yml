@@ -13,3 +13,4 @@ jobs:
         run: python3 scripts/sync_manifests.py --check --tag "${GITHUB_REF_NAME}"
       # Per-harness validators (claude plugin validate, gemini extensions validate, ...)
       # are added here by each harness's packaging task.
+      - run: npx -y @google/gemini-cli@0.74.0 extensions validate .

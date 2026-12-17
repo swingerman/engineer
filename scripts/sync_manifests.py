@@ -68,12 +68,18 @@ def cursor_marketplace(p):
     }
 
 
+def gemini_extension(p):
+    # Skills-only: Gemini reads ./skills (a symlink to engineer/skills). Claude-only keys are not copied.
+    return {"name": p["name"], "version": p["version"], "description": p["description"]}
+
+
 TARGETS = {
     ".claude-plugin/marketplace.json": claude_marketplace,
     "engineer/.codex-plugin/plugin.json": codex_plugin,
     ".agents/plugins/marketplace.json": codex_marketplace,
     "engineer/.cursor-plugin/plugin.json": cursor_plugin,
     ".cursor-plugin/marketplace.json": cursor_marketplace,
+    "gemini-extension.json": gemini_extension,
 }
 
 
