@@ -65,7 +65,7 @@ The handoff MUST include the `exit_criteria` block asserting each of Checkpoint 
 
 ## References
 
-- `${CLAUDE_PLUGIN_ROOT}/agents/reviewer.md`: the Step 2 role agent
+- `engineer:reviewer`: the Step 2 role agent (plugin `agents/reviewer.md`; hosts without role agents brief a general agent with the lens)
 - `${DAE_CORE}/references/parallelism.md`: Tier 2, parallel Agent calls in one message
 - `${DAE_CORE}/references/handoff-dispatch.md` — when to dispatch vs stop
 - [Foundation Design](https://www.notion.so/3585ecdee0e2811bbc67ff4913c03207) — charter format, verification independence

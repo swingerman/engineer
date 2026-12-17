@@ -588,7 +588,6 @@ it adapts the methodology.
     ├── skills/              # pipeline, ATDD and CRAP skills
     │   └── dae-core/        # guardrail scripts + shared references
     ├── hooks/               # engineer mods + ATDD guardrail hooks
-    ├── examples/            # optional host hook configs
     └── tests/               # mod tests
 ```
 

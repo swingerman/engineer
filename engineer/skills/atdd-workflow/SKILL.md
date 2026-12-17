@@ -3,10 +3,10 @@ name: atdd-workflow
 description: >-
   Use to drive feature work through the Acceptance Test Driven Development
   workflow — Given/When/Then specs before code, a project-specific test
-  pipeline, and two parallel test streams (acceptance + unit). Triggers —
-  "/atdd", "build a feature", "implement a feature", "add functionality",
-  "start development", "write acceptance tests", "write specs", "use ATDD",
-  "use TDD with acceptance tests".
+  pipeline, and two parallel test streams (acceptance + unit). Outside the DAE
+  pipeline only; inside it, engineer:atdd is the entry. Triggers —
+  "build a feature", "implement a feature", "add functionality",
+  "start development", "use ATDD", "use TDD with acceptance tests".
 ---
 
 > `${DAE_CORE}` = the `dae-core` skill directory: `../dae-core` next to this skill, or `${CLAUDE_PLUGIN_ROOT}/skills/dae-core` on Claude Code (see `dae-core/SKILL.md`).

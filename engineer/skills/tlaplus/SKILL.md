@@ -16,7 +16,7 @@ uncompiled/unchecked spec is just prose with extra syntax.
 `java -version` (TLC needs a JVM 11+; if it's missing, tell the user rather than
 installing one). The model checker jar (`tla2tools.jar`, pinned to v1.7.4)
 auto-downloads on first run via
-`${CLAUDE_PLUGIN_ROOT}/skills/tlaplus/scripts/tlc.sh`, no separate install step needed.
+`scripts/tlc.sh` (in this skill's directory), no separate install step needed.
 
 ## Translating an informal design into TLA+
 
@@ -48,7 +48,7 @@ protocol description alone.
    check, `CONSTANTS` values, and state-space bounds like a max number of
    processes — TLC exhaustively explores states, so unbounded constants mean
    it never finishes).
-2. Run: `bash ${CLAUDE_PLUGIN_ROOT}/skills/tlaplus/scripts/tlc.sh Spec.tla Spec.cfg`
+2. Run: `bash <this-skill-dir>/scripts/tlc.sh Spec.tla Spec.cfg`
 3. **Read the output precisely.** TLC either says the invariant holds
    (`Model checking completed. No error has been found.`) or prints a
    counterexample trace — the exact sequence of states that breaks the

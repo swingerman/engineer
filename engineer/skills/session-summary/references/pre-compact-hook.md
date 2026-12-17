@@ -5,7 +5,7 @@ it is exactly when "how will I pick this up?" gets asked. This hook nudges the
 agent to write `session-log.md` *before* the compaction, so the pickup record
 survives it.
 
-The companion to `session-start-reorient.md`: this one saves state on the way
+The companion to `../../reorient/references/session-start-hook.md`: this one saves state on the way
 out, that one restores it on the way in. Running both is the point — either
 alone leaves half the boundary uncovered.
 

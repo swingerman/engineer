@@ -1,0 +1,78 @@
+#!/usr/bin/env python3
+"""Generate every distribution manifest from engineer/.claude-plugin/plugin.json.
+
+plugin.json is the only hand-edited manifest; the version lives there alone.
+  sync_manifests.py          write generated manifests
+  sync_manifests.py --check  fail if any differs, or a skill breaks the agentskills.io rules
+  sync_manifests.py --tag vX fail unless the release tag equals the plugin version
+New harness = one function added to TARGETS (its packaging task).
+"""
+import json, re, sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+PLUGIN = ROOT / "engineer/.claude-plugin/plugin.json"
+
+# Marketplace-only listing data; everything else is derived from plugin.json.
+CATEGORY = "development-workflows"
+TAGS = ["methodology", "ai-development", "engineering-workflow", "spec-driven-design"]
+
+
+def claude_marketplace(p):
+    entry = {
+        "name": p["name"], "source": "./engineer", "description": p["description"],
+        "version": p["version"], "author": p["author"],
+        "homepage": p["repository"], "repository": p["repository"],
+        "license": p["license"], "keywords": p["keywords"],
+        "category": CATEGORY, "tags": TAGS,
+    }
+    return {
+        "name": p["name"],
+        "owner": {"name": p["author"]["name"], "email": ""},
+        "metadata": {"description": p["description"], "version": p["version"]},
+        "plugins": [entry],
+    }
+
+
+TARGETS = {".claude-plugin/marketplace.json": claude_marketplace}
+
+
+def skill_errors():
+    errs = []
+    for f in sorted((ROOT / "engineer/skills").glob("*/SKILL.md")):
+        fm = re.match(r"---\n(.*?)\n---", f.read_text(), re.S)
+        if not fm:
+            errs.append(f"{f.parent.name}: no frontmatter"); continue
+        name = re.search(r"^name:\s*(\S+)\s*$", fm[1], re.M)
+        desc = re.search(r"^description:\s*(.*(?:\n[ \t]+.*)*)", fm[1], re.M)
+        d = " ".join(desc[1].replace(">-", "").split()) if desc else ""
+        if not name or name[1] != f.parent.name:
+            errs.append(f"{f.parent.name}: name must equal folder")
+        if not 1 <= len(d) <= 1024:
+            errs.append(f"{f.parent.name}: description length {len(d)} not in 1..1024")
+    return errs
+
+
+def main(argv):
+    p = json.loads(PLUGIN.read_text())
+    if "--tag" in argv:
+        tag = argv[argv.index("--tag") + 1].removeprefix("v")
+        if tag != p["version"]:
+            sys.exit(f"tag {tag} != plugin version {p['version']}")
+    check = "--check" in argv
+    bad = skill_errors() if check else []
+    for rel, gen in TARGETS.items():
+        out = json.dumps(gen(p), indent=2, ensure_ascii=False) + "\n"
+        path = ROOT / rel
+        if check:
+            if not path.exists() or path.read_text() != out:
+                bad.append(f"{rel} is stale: run scripts/sync_manifests.py")
+        else:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(out)
+    if bad:
+        sys.exit("\n".join(bad))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
