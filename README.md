@@ -73,7 +73,7 @@ The methodology is host-independent. It ships today as one plugin for **Claude C
 
 If you are an AI agent asked to install or use DAE:
 
-1. **Install** (any harness): `npx skills add swingerman/engineer` — or `-a <agent>` to target one (`codex`, `cursor`, `opencode`, `gemini-cli`, `pi`, `claude-code`). Add `-g` for global.
+1. **Install** (any harness): `npx skills add https://github.com/swingerman/engineer/tree/master/dist/engineer` — or `-a <agent>` to target one (`codex`, `cursor`, `opencode`, `gemini-cli`, `pi`, `claude-code`). Add `-g` for global.
 2. **Find the core.** `dae-core` is a skill folder next to the others. It holds `scripts/` (`python3 dae_*.py`, stdlib only) and `references/`. Skills write it as `${DAE_CORE}`: resolve it once.
 3. **Read, in order:** `dae-core/references/host-capabilities.md` (what you must provide: dispatch a fresh agent, filesystem, shell; everything else degrades), then `engineer/skills/onboard/SKILL.md`.
 4. **Run:** `onboard` once per project, then `next`. Each checkpoint's Step 0 runs a gate script. A non-zero exit means stop. You may not skip, soften or argue with it.
@@ -89,11 +89,13 @@ If you are an AI agent asked to install or use DAE:
 | Harness | Install | You get |
 |---|---|---|
 | **Claude Code** | `/plugin install engineer --marketplace swingerman/engineer` (2.1.275+). Older: `/plugin marketplace add swingerman/engineer`, then `/plugin install engineer@engineer`. From a clone: `claude --plugin-dir ./engineer` | Everything: skills, role agents, mods (guards, band, cost ledger) |
-| **Codex CLI** | `codex plugin marketplace add swingerman/engineer` | Skills |
-| **Cursor** | `.cursor-plugin` in this repo; local test in `~/.cursor/plugins/local` (marketplace listing pending) | Skills |
-| **Gemini CLI** | `gemini extensions install https://github.com/swingerman/engineer` | Skills |
+| **Codex CLI** | `codex plugin marketplace add swingerman/engineer`, then `codex plugin add engineer@engineer` | Skills, prefixed |
+| **Cursor** | `.cursor-plugin` in this repo; local test in `~/.cursor/plugins/local` (marketplace listing pending) | Skills, prefixed |
+| **Gemini CLI** | `gemini extensions install https://github.com/swingerman/engineer --ref master` (plain URL works once a release includes the manifest) | Skills, prefixed |
 | **GitHub Copilot / VS Code** | Add `swingerman/engineer` to `chat.plugins.marketplaces` (reads the Claude layout) | Skills (agents untested) |
-| **OpenCode, Windsurf, Kiro, Amp, Cline, Droid, pi, …** | `npx skills add swingerman/engineer` (`-a <agent>` to target one, `-g` for global) | Skills |
+| **OpenCode, Windsurf, Kiro, Amp, Cline, Droid, pi, …** | `npx skills add https://github.com/swingerman/engineer/tree/master/dist/engineer` (`-a <agent>` to target one, `-g` for global) | Skills, prefixed |
+
+**Names.** Claude Code namespaces the plugin, so skills are `/engineer:plan`, `/engineer:next`. Other hosts have no namespace, so their builds (generated into `dist/engineer/`, never edited by hand) rename every skill `engineer-<name>`: `/engineer-plan`, `$engineer-next`. `dae-core` keeps its name. Skill text that names a command (`/engineer.plan`) is rewritten to match; script messages and the Claude-only commands (`mutate`, `kill-mutants`, `spec-check`) are not.
 
 Skills and the `dae-core` guardrails install together; a skills-only install is self-contained (CI-checked). Hosts without role agents or mods run the same pipeline with the fallbacks in `host-capabilities.md`: the guards become rules the skills state in prose, not enforcement. Needs `python3` on the host. Only the Claude Code and `npx skills` paths are tested end to end; the others follow each harness's docs and are unverified in a live install: [open an issue](https://github.com/swingerman/engineer/issues) if one fails.
 
