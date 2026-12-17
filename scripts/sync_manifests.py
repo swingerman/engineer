@@ -53,10 +53,27 @@ def codex_marketplace(p):
     }
 
 
+def cursor_plugin(p):
+    # Skills only: Cursor agent frontmatter has no tool limits; commands and shell hooks are dropped.
+    keep = ("name", "version", "description", "author", "repository", "license", "keywords")
+    return {**{k: p[k] for k in keep}, "displayName": "Engineer", "homepage": p["repository"],
+            "skills": "./skills/"}
+
+
+def cursor_marketplace(p):
+    return {
+        "name": p["name"], "owner": {"name": p["author"]["name"]},
+        "metadata": {"description": p["description"], "version": p["version"]},
+        "plugins": [{"name": p["name"], "source": "engineer", "description": p["description"]}],
+    }
+
+
 TARGETS = {
     ".claude-plugin/marketplace.json": claude_marketplace,
     "engineer/.codex-plugin/plugin.json": codex_plugin,
     ".agents/plugins/marketplace.json": codex_marketplace,
+    "engineer/.cursor-plugin/plugin.json": cursor_plugin,
+    ".cursor-plugin/marketplace.json": cursor_marketplace,
 }
 
 
