@@ -34,6 +34,25 @@ def claude_marketplace(p):
     }
 
 
+def codex_plugin(p):
+    """Skills-only: no hooks, mods, commands, agents; Claude-only keys dropped."""
+    keep = ("name", "version", "description", "author", "repository", "license", "keywords")
+    return {**{k: p[k] for k in keep}, "homepage": p["repository"], "skills": "./skills/"}
+
+
+def codex_marketplace(p):
+    return {
+        "name": p["name"],
+        "interface": {"displayName": p["name"]},
+        "plugins": [{
+            "name": p["name"],
+            "source": {"source": "local", "path": "./engineer"},
+            "policy": {"installation": "AVAILABLE", "authentication": "ON_INSTALL"},
+            "category": "Coding",
+        }],
+    }
+
+
 def cursor_plugin(p):
     # Skills only: Cursor agent frontmatter has no tool limits; commands and shell hooks are dropped.
     keep = ("name", "version", "description", "author", "repository", "license", "keywords")
@@ -49,9 +68,13 @@ def cursor_marketplace(p):
     }
 
 
-TARGETS = {".claude-plugin/marketplace.json": claude_marketplace,
-           "engineer/.cursor-plugin/plugin.json": cursor_plugin,
-           ".cursor-plugin/marketplace.json": cursor_marketplace}
+TARGETS = {
+    ".claude-plugin/marketplace.json": claude_marketplace,
+    "engineer/.codex-plugin/plugin.json": codex_plugin,
+    ".agents/plugins/marketplace.json": codex_marketplace,
+    "engineer/.cursor-plugin/plugin.json": cursor_plugin,
+    ".cursor-plugin/marketplace.json": cursor_marketplace,
+}
 
 
 def skill_errors():
