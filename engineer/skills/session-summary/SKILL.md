@@ -62,4 +62,4 @@ Three records, three readers: `handoffs/` = machine, per-invocation; `progress.m
 
 - `${DAE_CORE}/references/plain-prose.md`: write every artifact this skill produces to these rules
 - [Foundation Design](https://www.notion.so/3585ecdee0e2811bbc67ff4913c03207) — `session-log.md` in the storage layout, the session-log ↔ handoffs distinction (Section 5)
-- `engineer/skills/dae-core/scripts/dae_infra.py` — invoked here at session end
+- `${DAE_CORE}/scripts/dae_infra.py` — invoked here at session end

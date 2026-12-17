@@ -50,6 +50,12 @@ def skill_errors():
             errs.append(f"{f.parent.name}: name must equal folder")
         if not 1 <= len(d) <= 1024:
             errs.append(f"{f.parent.name}: description length {len(d)} not in 1..1024")
+    # A skills-only install copies skill folders alone: no path may assume the repo or plugin layout.
+    for f in sorted((ROOT / "engineer/skills").rglob("*.md")):
+        for n, line in enumerate(f.read_text().splitlines(), 1):
+            if re.search(r"engineer/(skills|agents|hooks|commands|examples)/|CLAUDE_PLUGIN_ROOT\}/(?!skills/dae-core)", line) \
+                    and f.name != "host-capabilities.md":
+                errs.append(f"{f.relative_to(ROOT)}:{n}: path outside the skill folder")
     return errs
 
 

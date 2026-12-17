@@ -49,7 +49,7 @@ Write `.engineer/fixes/<YYYY-MM-DD-slug>.md` via the schema in `references/artif
 
 CLI shortcut: `/engineer.fix "title" --source <url>` pre-fills title and source; skip the prompt for those fields.
 
-**From a tracker capture:** if this fix is being promoted from an untriaged tracker row (a bug a human added directly — no `Slug`; see *Tracker-as-intake* in `engineer/skills/dae-core/references/tracker.md`), pre-fill title / severity / source from the row, set the fix's `tracker_ref` to that row, and write the fix slug back to it — don't leave the row orphaned or create a duplicate.
+**From a tracker capture:** if this fix is being promoted from an untriaged tracker row (a bug a human added directly — no `Slug`; see *Tracker-as-intake* in `${DAE_CORE}/references/tracker.md`), pre-fill title / severity / source from the row, set the fix's `tracker_ref` to that row, and write the fix slug back to it — don't leave the row orphaned or create a duplicate.
 
 Validate the new artifact: `${DAE_CORE}/scripts/dae_fix.py --validate <fix-file>`. Surface any errors before proceeding.
 
@@ -147,4 +147,4 @@ This is informational — the close step happens before merge, so cleanup can't 
 - `references/regression-spec-template.md` — Given/When/Then template used in Step 3
 - `references/gap-analysis-categories.md` — closed vocabulary + blocker rule
 - Sister skills: `prime-context` (Step 2 per candidate), `arch-check` + `crap-analyzer` (Step 6), `atdd-mutate` (Step 7), `progress-log` (Step 9), `next` (surfaces open fixes)
-- `engineer/skills/dae-core/references/handoff-dispatch.md` — infra-ensure-before-stop rule
+- `${DAE_CORE}/references/handoff-dispatch.md` — infra-ensure-before-stop rule

@@ -90,7 +90,7 @@ If you are an AI agent asked to install or use DAE:
 npx skills add swingerman/engineer
 ```
 
-Skills and the `dae-core` guardrails install together. It's one install on every host. Claude Code additionally gets role agents and the mods below; other harnesses run the same pipeline with the host-capabilities fallbacks.
+Skills and the `dae-core` guardrails install together (a skills-only install is self-contained, CI-checked). It's one install on every host. Claude Code additionally gets role agents and the mods below; other harnesses run the same pipeline with the host-capabilities fallbacks.
 
 On Claude Code, as a plugin (one step, Claude Code 2.1.275+):
 
