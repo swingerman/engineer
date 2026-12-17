@@ -63,7 +63,7 @@ The methodology is host-independent. It ships today as one plugin for **Claude C
 | **[Product engineering](#software-engineers-are-becoming-product-engineers)** | Why this exists |
 | **[How it works](#how-it-works)** · [The pipeline](#the-pipeline) · [Guardrails](#the-guardrails) · [Autonomy](#tunable-autonomy) | The methodology |
 | **[What's in the plugin](#whats-in-the-plugin)** · [Pipeline kit](#the-pipeline-kit) · [ATDD](#atdd--acceptance-test-driven-development) · [CRAP](#crap-analyzer--change-risk) | What's in the box |
-| **[Host independence](#host-independence)** | Porting to another runtime |
+| **[Host independence](#host-independence)** · [Security and privacy](#security-and-privacy) | Porting; what runs where |
 | **[Why not vibe coding](#why-not-vibe-coding)** · [Who it's for](#who-its-for) · [Background](#background--influences) | The argument |
 | **[Repo layout](#repo-layout)** · [Contributing](#contributing) · [⭐ Star](#-support-the-project) | Reference |
 
@@ -86,28 +86,16 @@ If you are an AI agent asked to install or use DAE:
 
 ### Install
 
-**Any agent harness** (Codex, Cursor, OpenCode, Gemini CLI, pi, Claude Code, …):
+| Harness | Install | You get |
+|---|---|---|
+| **Claude Code** | `/plugin install engineer --marketplace swingerman/engineer` (2.1.275+). Older: `/plugin marketplace add swingerman/engineer`, then `/plugin install engineer@engineer`. From a clone: `claude --plugin-dir ./engineer` | Everything: skills, role agents, mods (guards, band, cost ledger) |
+| **Codex CLI** | `codex plugin marketplace add swingerman/engineer` | Skills |
+| **Cursor** | `.cursor-plugin` in this repo; local test in `~/.cursor/plugins/local` (marketplace listing pending) | Skills |
+| **Gemini CLI** | `gemini extensions install https://github.com/swingerman/engineer` | Skills |
+| **GitHub Copilot / VS Code** | Add `swingerman/engineer` to `chat.plugins.marketplaces` (reads the Claude layout) | Skills (agents untested) |
+| **OpenCode, Windsurf, Kiro, Amp, Cline, Droid, pi, …** | `npx skills add swingerman/engineer` (`-a <agent>` to target one, `-g` for global) | Skills |
 
-```shell
-npx skills add swingerman/engineer
-```
-
-Skills and the `dae-core` guardrails install together (a skills-only install is self-contained, CI-checked). It's one install on every host. Claude Code additionally gets role agents and the mods below; other harnesses run the same pipeline with the host-capabilities fallbacks.
-
-On Claude Code, as a plugin (one step, Claude Code 2.1.275+):
-
-```shell
-/plugin install engineer --marketplace swingerman/engineer
-```
-
-Older versions: `/plugin marketplace add swingerman/engineer`, then `/plugin install engineer@engineer`.
-
-Or run from a clone:
-
-```bash
-git clone https://github.com/swingerman/engineer.git
-claude --plugin-dir ./engineer
-```
+Skills and the `dae-core` guardrails install together; a skills-only install is self-contained (CI-checked). Hosts without role agents or mods run the same pipeline with the fallbacks in `host-capabilities.md`: the guards become rules the skills state in prose, not enforcement. Needs `python3` on the host. Only the Claude Code and `npx skills` paths are tested end to end; the others follow each harness's docs and are unverified in a live install: [open an issue](https://github.com/swingerman/engineer/issues) if one fails.
 
 ### Your first feature
 
@@ -298,7 +286,7 @@ One plugin, `engineer` (0.41.0), three parts:
 | **Pipeline kit** | 25 skills, 8 role agents, the checkpoint pipeline, host mods |
 | **ATDD** | `atdd-workflow`, `atdd-team`, `atdd-mutate`; differential mutation testing; portable Gherkin pipeline |
 | **CRAP** | `crap-analyzer` — change-risk analysis on the diff |
-| **`dae-core`** | 26 guardrail scripts + shared references, bundled as a skill so any harness gets them |
+| **`dae-core`** | 29 guardrail scripts + shared references, bundled as a skill so any harness gets them |
 
 > **Upgrading from `atdd` or `crap-analyzer`?** They're folded in. Uninstall them, keep `engineer`. Commands moved: `/atdd:atdd` → `/engineer:atdd-workflow`, `/atdd:mutate` → `/engineer:mutate`, same for `kill-mutants`, `spec-check`, `atdd-team`, `atdd-mutate`.
 
@@ -500,6 +488,18 @@ offers one where the host can publish views — and always emits the terminal te
 regardless.
 
 ---
+
+## Security and privacy
+
+DAE has no telemetry and no server. Nothing is sent anywhere by the plugin itself.
+
+- **Skills and scripts** run with your agent's permissions. The `dae_*.py` scripts are stdlib-only Python that works on the project directory (`features/`, `.engineer/`, your source) and make no network calls except `dae_infra.py`, which probes the health URLs *you* declare in `.engineer/manifest.yml`.
+- **TLA+ (`tlaplus`)** downloads one pinned `tla2tools.jar` (v1.7.4) from the TLA+ GitHub releases on first use, into `~/.tla2tools/`, and refuses to run it unless its SHA-256 matches.
+- **Trackers** (Jira, GitHub, Notion, ...) are reached only through the MCP server or CLI you configure, with your credentials. DAE stores none.
+- **Claude Code mods** (`engineer/hooks/register.tsx`): handoff validation and sync after a handoff write, deny guards (frontier model on a loop, uncapped loop, merge without your OK, verifier editing code), a status band and `/dae` pane. The **cost ledger** keeps per-role token and time totals in the mod's local state, readable through the `cost_ledger` tool; DAE never sends it anywhere. Two soft-reminder shell hooks (`hooks/scripts/*.sh`) print a message when `specs/` exists; they read the edited path and nothing else.
+- **Gates**: with the mods, `gh pr merge` is denied without your OK at a permission prompt. Autonomy levels set when skills ask before dispatching (`handoff-dispatch.md`). Without the mods this is prose only: server-side branch protection is the real wall.
+
+Report a vulnerability via a [private advisory](https://github.com/swingerman/engineer/security/advisories/new). Questions and bugs: [issues](https://github.com/swingerman/engineer/issues).
 
 ## Why not vibe coding
 
