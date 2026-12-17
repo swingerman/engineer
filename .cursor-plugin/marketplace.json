@@ -1,0 +1,17 @@
+{
+  "name": "engineer",
+  "owner": {
+    "name": "Miklos"
+  },
+  "metadata": {
+    "description": "Disciplined Agentic Engineering (DAE) — an agentic SDLC in one plugin, idea to hardened PR: the checkpoint pipeline (intake → ACs → spec → plan → implement → verify → harden), ATDD workflow with differential mutation testing, and CRAP change-risk analysis. Deterministic guardrails over prompt rules.",
+    "version": "0.41.0"
+  },
+  "plugins": [
+    {
+      "name": "engineer",
+      "source": "engineer",
+      "description": "Disciplined Agentic Engineering (DAE) — an agentic SDLC in one plugin, idea to hardened PR: the checkpoint pipeline (intake → ACs → spec → plan → implement → verify → harden), ATDD workflow with differential mutation testing, and CRAP change-risk analysis. Deterministic guardrails over prompt rules."
+    }
+  ]
+}
