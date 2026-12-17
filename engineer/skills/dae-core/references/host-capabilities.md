@@ -125,7 +125,7 @@ To move DAE to another agent runtime:
    everything in **Optional** may be dropped to its degradation.
 2. Replace the plugin-root variable (`${CLAUDE_PLUGIN_ROOT}`, 150+ uses) with the
    host's equivalent — it is a path prefix, not a semantic dependency.
-3. Rewrite `examples/*.md` — those are host hook configs by definition.
+3. Rewrite the `references/*-hook.md` examples (session-summary, reorient) — those are host hook configs by definition.
 4. Leave everything else. The skills, the checkpoint contract, the artifact
    schemas, and the `dae_*` scripts are host-independent by construction; the
    scripts are stdlib-only Python 3 precisely so this stays true.

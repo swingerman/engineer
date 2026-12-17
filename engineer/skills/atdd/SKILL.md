@@ -1,6 +1,6 @@
 ---
 name: atdd
-description: Use to write a feature's acceptance specs and generate its test pipeline — Checkpoint 3 of the DAE pipeline. The engineer-namespace entry point into the atdd plugin's acceptance workflow. Triggers — "/engineer.atdd", "write the spec", "Checkpoint 3", "formalize the ACs as specs", "generate the test pipeline".
+description: Use to write a feature's acceptance specs and generate its test pipeline — Checkpoint 3 of the DAE pipeline. The DAE entry point into the acceptance workflow (atdd-workflow). Triggers — "/engineer.atdd", "/atdd", "write the spec", "write specs", "write acceptance tests", "Checkpoint 3", "formalize the ACs as specs", "generate the test pipeline".
 ---
 
 > `${DAE_CORE}` = the `dae-core` skill directory: `../dae-core` next to this skill, or `${CLAUDE_PLUGIN_ROOT}/skills/dae-core` on Claude Code (see `dae-core/SKILL.md`).

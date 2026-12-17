@@ -116,7 +116,7 @@ If Step 4 escalated: the escalation handoff is the output. The loop is broken â€
 
 A project may add a `SessionStart` hook (`source: compact`) that nudges
 `/engineer.reorient` after every compaction. See
-`${CLAUDE_PLUGIN_ROOT}/examples/session-start-reorient.md`. The hook is optional
+`references/session-start-hook.md`. The hook is optional
 project config, not part of this skill.
 
 ## References
