@@ -34,7 +34,15 @@ def claude_marketplace(p):
     }
 
 
-TARGETS = {".claude-plugin/marketplace.json": claude_marketplace}
+def gemini_extension(p):
+    # Skills-only: Gemini reads ./skills (a symlink to engineer/skills). Claude-only keys are not copied.
+    return {"name": p["name"], "version": p["version"], "description": p["description"]}
+
+
+TARGETS = {
+    ".claude-plugin/marketplace.json": claude_marketplace,
+    "gemini-extension.json": gemini_extension,
+}
 
 
 def skill_errors():
