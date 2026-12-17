@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/icon/icon-rounded-256.png" alt="DAE" width="128" height="128"></p>
+
 # Disciplined Agentic Engineering (DAE)
 
 **Be the product engineer. Hand agents the whole feature — and trust what comes back.**
