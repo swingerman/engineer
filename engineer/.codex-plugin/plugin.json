@@ -1,0 +1,26 @@
+{
+  "name": "engineer",
+  "version": "0.41.0",
+  "description": "Disciplined Agentic Engineering (DAE) — an agentic SDLC in one plugin, idea to hardened PR: the checkpoint pipeline (intake → ACs → spec → plan → implement → verify → harden), ATDD workflow with differential mutation testing, and CRAP change-risk analysis. Deterministic guardrails over prompt rules.",
+  "author": {
+    "name": "Miklos"
+  },
+  "repository": "https://github.com/swingerman/engineer",
+  "license": "MIT",
+  "keywords": [
+    "acceptance-testing",
+    "ai-development",
+    "atdd",
+    "code-quality",
+    "crap",
+    "dae",
+    "disciplined-agentic-engineering",
+    "engineering",
+    "given-when-then",
+    "methodology",
+    "mutation-testing",
+    "tdd"
+  ],
+  "homepage": "https://github.com/swingerman/engineer",
+  "skills": "./skills/"
+}

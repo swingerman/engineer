@@ -1,0 +1,20 @@
+{
+  "name": "engineer",
+  "interface": {
+    "displayName": "engineer"
+  },
+  "plugins": [
+    {
+      "name": "engineer",
+      "source": {
+        "source": "local",
+        "path": "./engineer"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Coding"
+    }
+  ]
+}
