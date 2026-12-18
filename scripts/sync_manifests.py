@@ -10,6 +10,10 @@ New harness = one function added to TARGETS (its packaging task).
 Non-Claude hosts have no `engineer:` namespace, so bare skill names (`plan`, `next`, `fix`) would collide
 with the user's own. They get dist/engineer/skills: the same skills renamed `engineer-<name>` with every
 cross-reference rewritten. Claude Code keeps engineer/skills untouched.
+
+The Claude directory accepts mods and other code that runs on the user's machine only from Verified
+organizations, so dist/claude is the same skills, agents and commands with no hooks, no mods and no
+lifecycle launcher. The full plugin (engineer/) stays available through this repo's own marketplace.
 """
 import json, re, shutil, sys
 from pathlib import Path
@@ -118,6 +122,22 @@ def prefixed_tree():
     return out
 
 
+def claude_directory_tree(p):
+    """{path under ROOT: (bytes, mode)} for dist/claude: engineer/ minus hooks, mods and the lifecycle launcher."""
+    keep = ("name", "version", "description", "author", "repository", "license", "keywords")
+    manifest = {**{k: p[k] for k in keep}, "homepage": p["repository"], "icon": "./.claude-plugin/icon.png"}
+    out = {"dist/claude/.claude-plugin/plugin.json":
+           ((json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode(), 0o644)}
+    src = ROOT / "engineer"
+    for sub in ("skills", "agents", "commands"):
+        for f in sorted((src / sub).rglob("*")):
+            if f.is_file():
+                out[f"dist/claude/{f.relative_to(src)}"] = (f.read_bytes(), f.stat().st_mode & 0o777)
+    icon = src / ".claude-plugin/icon.png"
+    out["dist/claude/.claude-plugin/icon.png"] = (icon.read_bytes(), 0o644)
+    return out
+
+
 def skill_errors():
     errs = []
     for f in sorted((ROOT / "engineer/skills").glob("*/SKILL.md")):
@@ -157,15 +177,16 @@ def main(argv):
         else:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(out)
-    tree = prefixed_tree()
-    root = ROOT / DIST / "skills"
+    tree = {**prefixed_tree(), **claude_directory_tree(p)}
+    roots = [ROOT / DIST / "skills", ROOT / "dist/claude"]
     if check:
-        have = {str(f.relative_to(ROOT)) for f in root.rglob("*") if f.is_file()} if root.exists() else set()
+        have = {str(f.relative_to(ROOT)) for r in roots if r.exists() for f in r.rglob("*") if f.is_file()}
         bad += [f"{r} is stale: run scripts/sync_manifests.py" for r, b in tree.items()
                 if r not in have or (ROOT / r).read_bytes() != b[0]]
         bad += [f"{r} should not exist: run scripts/sync_manifests.py" for r in sorted(have - tree.keys())]
     else:
-        shutil.rmtree(root, ignore_errors=True)
+        for r in roots:
+            shutil.rmtree(r, ignore_errors=True)
         for r, (b, mode) in tree.items():
             (ROOT / r).parent.mkdir(parents=True, exist_ok=True)
             (ROOT / r).write_bytes(b)
