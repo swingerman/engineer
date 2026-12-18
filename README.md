@@ -95,6 +95,8 @@ If you are an AI agent asked to install or use DAE:
 | **GitHub Copilot / VS Code** | Add `swingerman/engineer` to `chat.plugins.marketplaces` (reads the Claude layout) | Skills (agents untested) |
 | **OpenCode, Windsurf, Kiro, Amp, Cline, Droid, pi, …** | `npx skills add https://github.com/swingerman/engineer/tree/master/dist/engineer` (`-a <agent>` to target one, `-g` for global) | Skills, prefixed |
 
+**Claude directory build.** The Claude directory only accepts mods and other machine-side code from Verified organizations, so its listing is `dist/claude/`: the same skills, agents and commands with no hooks and no mods (no deny guards, band or cost ledger). For those, install the full plugin from this repo's marketplace as above.
+
 **Names.** Claude Code namespaces the plugin, so skills are `/engineer:plan`, `/engineer:next`. Other hosts have no namespace, so their builds (generated into `dist/engineer/`, never edited by hand) rename every skill `engineer-<name>`: `/engineer-plan`, `$engineer-next`. `dae-core` keeps its name. Skill text that names a command (`/engineer.plan`) is rewritten to match; script messages and the Claude-only commands (`mutate`, `kill-mutants`, `spec-check`) are not.
 
 Skills and the `dae-core` guardrails install together; a skills-only install is self-contained (CI-checked). Hosts without role agents or mods run the same pipeline with the fallbacks in `host-capabilities.md`: the guards become rules the skills state in prose, not enforcement. Needs `python3` on the host. Only the Claude Code and `npx skills` paths are tested end to end; the others follow each harness's docs and are unverified in a live install: [open an issue](https://github.com/swingerman/engineer/issues) if one fails.
