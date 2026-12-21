@@ -477,7 +477,7 @@ class HardenGateTests(unittest.TestCase):
         fdir = os.path.join(root, "features", "001-a")
         os.makedirs(os.path.join(fdir, "handoffs"), exist_ok=True)
         with open(os.path.join(fdir, "feature.md"), "w") as f:
-            f.write("---\nslug: 001-a\ncreated: %s\nautonomy_level: %s\n---\n" % (created, level))
+            f.write("---\nslug: 001-a\nsize: L\ncreated: %s\nautonomy_level: %s\n---\n" % (created, level))
         with open(os.path.join(fdir, "mutation-budget.json"), "w") as f:
             json.dump({"mutants_used": used, "rounds_used": 0}, f)
         return fdir
@@ -559,6 +559,23 @@ class HardenGateTests(unittest.TestCase):
         adv = {"decided_by": "advisor", "rows": rows}
         self._blocked("recommended mutation is not selected", self._hr(advisor=adv), level="high")
 
+    def test_expensive_recommend_needs_a_forcing_signal(self):
+        fdir = self._project()
+        with open(os.path.join(fdir, "feature.md"), "w") as f:
+            f.write("---\nslug: 001-a\nsize: M\ncreated: %s\nautonomy_level: low\n---\n"
+                    % dh.HARDEN_CUTOFF)
+        ok, msg = self._gate(fdir, self._hr())
+        self.assertFalse(ok)
+        self.assertIn("mutation is recommend with no forcing signal", msg)
+        rows = self._rows(mutation=("consider", False))
+        self.assertTrue(self._gate(fdir, self._hr(rows=rows, mutation_score=None))[0])
+
+    def test_advisor_never_selects_a_consider_row(self):
+        rows = self._rows(mutation=("consider", True))
+        self._blocked("only a human selects a consider row", self._hr(
+            advisor={"decided_by": "advisor", "rows": rows}), level="high")
+        self.assertTrue(self._gate(self._project(level="medium"), self._hr(rows=rows))[0])
+
     def test_human_may_deselect_below_high(self):
         rows = self._rows(mutation=("recommend", False))
         ok, _ = self._gate(self._project(level="medium"), self._hr(rows=rows, mutation_score=None))
@@ -591,7 +608,7 @@ class HardenGateTests(unittest.TestCase):
         fixes = os.path.join(self.root, "fixes")
         os.makedirs(fixes)
         rec = {"slug": "2026-12-22-x", "title": "X", "status": "closed", "severity": "high",
-               "blocks_user": False, "harden_results": self._hr(bug_line_mutation_confirmed=True)}
+               "blocks_user": False, "charter_flagged": True, "harden_results": self._hr(bug_line_mutation_confirmed=True)}
         harden = lambda r: [e for e in dae_fix.validate(r, fixes)[0] if "harden_results" in e]  # noqa: E731
         self.assertEqual(harden(rec), [])
         self.assertTrue(harden(dict(rec, harden_results=self._hr())))  # bug-line gate
@@ -605,7 +622,7 @@ class HardenGateTests(unittest.TestCase):
         fixes = os.path.join(self.root, "fixes")
         os.makedirs(fixes)
         rec = {"slug": "2026-12-22-x", "title": "X", "status": "gap-analyzed", "severity": "high",
-               "blocks_user": False, "feature_refs": ["f"], "gap_analysis": [{"category": "none"}],
+               "blocks_user": False, "charter_flagged": True, "feature_refs": ["f"], "gap_analysis": [{"category": "none"}],
                "pin_confirmation": {"feature_refs": [{"feature": "f", "red_run": {"result": "red"}}]},
                "followups": []}
         for hr, ready in ((None, False), (self._hr(), False),
@@ -628,7 +645,7 @@ class HardenGateTests(unittest.TestCase):
         fixes = os.path.join(self.root, "fixes")
         os.makedirs(fixes)
         rec = {"slug": "2026-12-22-x", "title": "X", "status": "gap-analyzed", "severity": "high",
-               "blocks_user": False, "feature_refs": ["f"], "gap_analysis": [{"category": "none"}],
+               "blocks_user": False, "charter_flagged": True, "feature_refs": ["f"], "gap_analysis": [{"category": "none"}],
                "pin_confirmation": {"feature_refs": [{"feature": "f", "red_run": {"result": "red"}}]},
                "followups": [], "harden_results": self._hr(mutation_score=40,
                                                           bug_line_mutation_confirmed=True)}

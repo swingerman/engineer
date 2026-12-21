@@ -396,7 +396,7 @@ def harden_check(rec, repo):
     return dae_handoff.harden_errors(
         rec.get("harden_results"), rec, res["methodology_root"] if res else repo,
         res["manifest"] if res and res["valid"] else None, fix=True,
-        legacy=before_cutoff(rec.get("slug"), HARDEN_CUTOFF))
+        crap=rec.get("crap_results"), legacy=before_cutoff(rec.get("slug"), HARDEN_CUTOFF))
 
 
 def validate(rec, repo):

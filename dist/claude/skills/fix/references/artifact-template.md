@@ -71,7 +71,7 @@ harden_results:                              # written by /engineer.harden (fix 
     decided_by: human                         # human | advisor (advisor only at effective autonomy high)
     rows:                                     # non-empty; exact ids: refine crap arch introversion mutation tlaplus lean
       - tool: mutation                        # a row for each of introversion, mutation, tlaplus, lean
-        verdict: recommend                    # recommend | skip; at high every recommend row is selected
+        verdict: recommend                    # recommend | consider | skip; at high every recommend row is selected, a consider row only by a human; mutation/tlaplus/lean recommend needs a dae_advise.py forcing signal
         selected: true
       - tool: introversion
         verdict: skip

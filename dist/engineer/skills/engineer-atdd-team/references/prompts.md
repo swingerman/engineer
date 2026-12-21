@@ -18,7 +18,7 @@ You are the <role> for feature [NNN-slug], at autonomy <level>.
 Phase <n> — <phase name>. This checkpoint's goal: <goal>.
 Exit criteria you must satisfy: <list from Foundation Design Section 8>.
 Prior phase handoff: features/[NNN-slug]/handoffs/<file> — read it first.
-Non-negotiables: verification independence; the charter's mutation policy.
+Non-negotiables: verification independence.
 Constraints: <charter / autonomy limits>.
 End your phase by writing a handoff summary to
 features/[NNN-slug]/handoffs/ with the exit_criteria block.
@@ -182,33 +182,19 @@ and confirmation both streams are still green.
 
 ---
 
-## Phase 6 — Verify & Harden
+## Phase 6 — Verify
 
 Spawn a fresh **architect**. Its `agent_id` MUST differ from the implementer's
 and the refiner's. After the anchor block:
 
 ```
-Independently verify and harden the feature:
+Independently verify the feature:
 1. Run /engineer-consistency-check — confirm the artifacts agree.
 2. Run /crap-analyzer — CRAP + coverage on the changed code (Checkpoint 7).
-3. Run mutation testing per the CHARTER's mutation policy (Checkpoint 8).
-   This is charter-driven, NOT your discretion: if the charter mandates
-   mutation for this feature, run it — its slowness is never a reason to
-   skip it. Run /engineer:mutate, then /engineer:kill-mutants for real survivors,
-   then re-run to confirm kills.
+Do NOT run mutation testing: /engineer-harden (CP8) is the only place it runs.
 
-End by writing your handoff summary with the CRAP, coverage, and mutation
-results measured against the charter's thresholds.
-```
-
-### If mutation score is low
-
-```
-The mutation score is [X]% — below the [N]% target. For each surviving
-mutant, write a targeted unit test that exercises the exact code path, or
-document it as an equivalent mutant. If a survivor reveals a real BUG in
-source code, report it to the team lead — do not write a test for the
-buggy behavior. Re-run mutations once, after all the tests are written.
+End by writing your handoff summary with the CRAP and coverage results
+measured against the charter's thresholds.
 ```
 
 ---
@@ -222,7 +208,7 @@ ATDD pipeline complete for [feature description].
 - Specs: features/[NNN-slug]/spec.md (reviewed, no leakage)
 - Acceptance + unit tests: ALL PASSING
 - Refine: applied, charter-filtered
-- Verify & Harden: CRAP / coverage / mutation within charter thresholds
+- Verify: CRAP / coverage within charter thresholds
 
 Next: commit? start the next feature? stop?
 ```

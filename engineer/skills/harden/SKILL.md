@@ -45,7 +45,8 @@ create one TodoWrite todo per step. See
 2. **Advise.** Run `/engineer.refinement-advisor` with `stage: harden` over the
    scope, passing it `crap_results`. Effective autonomy (`${DAE_CORE}/scripts/dae_resolve.py --autonomy <feature_dir | fix.md>`; never read `autonomy_level` yourself) decides who picks the
    checks (see the advisor's *Who decides: autonomy*):
-   - at `high`, the advisor decides alone
+   - the advisor runs `${DAE_CORE}/scripts/dae_advise.py <feature_dir | fix.md>` first: expensive rows are `recommend` only with a forcing signal, and mutation is `skip` when its `scored` is set
+   - at `high`, the advisor decides alone about `recommend` rows; `consider` rows still ask
    - below `high`, it asks
    - `manifest.harden.required: true` makes every recommended check mandatory
    - Steps 3–5 each run only if their tool was selected. An unselected step
@@ -60,7 +61,7 @@ create one TodoWrite todo per step. See
    `manifest.introversion.backend` when set. Any non-`ok` status is advisory.
    Dispatch an agent to confirm each finding. For each confirmed vacuous test,
    write a real assertion and re-run. Record `harden_results.introversion`.
-4. **Mutation** (if selected). Delete the ledger (`<feature-dir>/mutation-budget.json`, or `<fix-file>.mutation-budget.json` in fix mode). Get the scope from
+4. **Mutation** (if selected; this is the only place mutation runs, and never when `dae_advise.py` printed `scored`, so carry the earlier `mutation_*` fields forward). Delete the ledger (`<feature-dir>/mutation-budget.json`, or `<fix-file>.mutation-budget.json` in fix mode). Get the scope from
    `dae_mutbudget.py scope <root> <changed functions from the diff>` (`ALL` only when
    `mutation.scope: all`). Run `engineer:atdd-mutate` on exactly that scope, then
    `engineer:kill-mutants` on the survivors. Both call `dae_mutbudget.py` (exit 4 = over
@@ -135,7 +136,7 @@ harden_results:
   advisor:
     decided_by: advisor         # human | advisor; advisor only at effective autonomy high
     rows:                       # every row: tool, verdict, selected (bool); plus target, why, invariant
-      - tool: mutation          # exact ids: refine crap arch introversion mutation tlaplus lean
+      - tool: mutation          # exact ids: refine crap arch introversion mutation tlaplus lean; verdict: recommend | consider | skip
         verdict: recommend
         selected: true
   introversion:                 # selected introversion row: {status, flagged, confirmed_vacuous, fixed}
@@ -160,7 +161,7 @@ Block YAML only: the handoff parser reads no `{...}` flow maps. A feature
 created on/after 2026-12-21 (`dae_handoff.py` `HARDEN_CUTOFF`) can't pass CP8,
 and a fix can't close, unless `harden_errors()` finds all of this: `advisor.rows` is non-empty, every `tool` is a known id and
 each of introversion, mutation, tlaplus, lean has a row; at effective autonomy `high` every `recommend` row is
-selected (below high only `decided_by: human` may deselect one); a selected
+selected (below high only `decided_by: human` may deselect one); a `recommend` mutation, tlaplus or lean row needs a forcing signal (`dae_advise.py`), and only a human selects a `consider` row; a selected
 row has a result (`{skipped: …}` only for unselected rows); `mutation_score` ≥
 `quality_thresholds.mutation_score_min` with a `mutation_commit`; the
 `mutation_budget` ledger exists and is within the manifest limits;

@@ -48,10 +48,18 @@ code quality itself (`refine`).
 | `/engineer.tlaplus` | CP8 | Can **some interleaving or sequence of events** break an invariant? | high |
 | `/engineer.lean` | CP8 | Does an invariant hold **for every input**, including unbounded ones? | high |
 
-**Every tool in scope gets a verdict, `recommend` or `skip`, with a reason.** Rows use these exact ids: `refine`, `crap`, `arch`, `introversion`, `mutation`, `tlaplus`, `lean`. At CP8 `dae_handoff.py` rejects any other id and requires a row for each of `introversion`, `mutation`, `tlaplus`, `lean`.
+**Every tool in scope gets a verdict, `recommend`, `consider` or `skip`, with a reason.** Rows use these exact ids: `refine`, `crap`, `arch`, `introversion`, `mutation`, `tlaplus`, `lean`. At CP8 `dae_handoff.py` rejects any other id and requires a row for each of `introversion`, `mutation`, `tlaplus`, `lean`.
 Nothing runs by default. A cheap tool that can't find anything in this diff is
 still noise, and an expensive one that fits is worth its cost. Judge each one
 against the signals below.
+
+**One rule for the expensive tools** (`mutation`, `tlaplus`, `lean`): run
+`${DAE_CORE}/scripts/dae_advise.py <feature_dir | fix.md>` (prints `{forced, scored}`). They may be
+`recommend` only when `forced` is non-empty (size L/XL, `charter_flagged`, CRAP
+offenders in CP7's `crap_results`, or `harden.required`). Otherwise a tool that fits is
+`consider`: offered, never auto-selected. `dae_handoff.py` rejects an expensive
+`recommend` without a signal. If `scored` is set, mutation is `skip` (its score already
+stands at HEAD). Judgement keeps only whether the code fits the tool.
 
 ## Signals, per tool
 
@@ -66,9 +74,11 @@ numbers instead.
 **Introversion scan**: recommend when test files were added or changed. Skip
 when no tests changed (there is nothing new to scan).
 
-**Mutation (`engineer:atdd-mutate`)**: recommend when the change adds or alters
-branching logic (conditions, loops, error paths, boundaries) **and** tests
-exercise it. That's where a weak assertion hides. Skip when:
+**Mutation (`engineer:atdd-mutate`)**: CP8 harden is the only place it runs. Recommend
+when the change adds or alters branching logic (conditions, loops, error paths,
+boundaries) **and** tests exercise it **and** `forced` is non-empty; with no
+signal it is `consider`. Skip when:
+- `scored` is set (harden_results already holds a mutation_score for this commit)
 - the change is config, docs, markup, styling, generated code, or trivial
   accessors
 - no tests cover the changed code (mutation just reports "all survived", which
@@ -151,11 +161,11 @@ Agents run `${DAE_CORE}/scripts/dae_resolve.py --autonomy <feature_dir | fix.md>
 
 | Effective autonomy | Advisor behaviour |
 |---|---|
-| `high` | **Decides alone.** Every `recommend` row is selected and every drafted invariant is final. Show the table, then one line naming what will run and why ("Running TLA+ on get() and mutation on 1 file; skipped 4, reasons above"). Don't ask anything. |
-| `medium`, `low` | **Asks.** Offers the recommendations as choices (below). Nothing runs that the human didn't pick. |
+| `high` | **Decides alone.** Every `recommend` row is selected and every drafted invariant is final; no `consider` row is selected (they still ask: list them with the reason). Show the table, then one line naming what will run and why ("Running TLA+ on get() and mutation on 1 file; skipped 4, reasons above"). Ask nothing about `recommend` rows. |
+| `medium`, `low` | **Asks.** Offers the `recommend` and `consider` rows as choices (below). Nothing runs that the human didn't pick. |
 
-`manifest.harden.required: true` removes deselection, not the human. The
-recommended rows are mandatory, so Q1 isn't asked; list them as settled. Below
+`manifest.harden.required: true` is a forcing signal, so fitting expensive rows are
+`recommend`. It removes deselection, not the human. The recommended rows are mandatory, so Q1 isn't asked; list them as settled. Below
 `high` the human still confirms each invariant (Q2) and may add skipped checks
 (Q3).
 
@@ -170,7 +180,7 @@ Use `AskUserQuestion`:
 
 - **Q1 "Which checks should I run?"** (`multiSelect: true`). Skip Q1 when
   `harden.required: true`. Make one option per `recommend` row, in value order,
-  and mark the first `(Recommended)`.
+  and mark the first `(Recommended)`. Add each `consider` row after them, unmarked.
   - Label: `<tool> → <target>` (e.g. `TLA+ → get() retry loop`,
     `Mutation → ResidentialProxyHttpClient.php`).
   - Description: the why, the cost in minutes, and for TLA+/Lean the drafted
