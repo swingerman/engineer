@@ -117,7 +117,7 @@ Write approved findings to `gap_analysis[*]`. Determine blockers via `blocker_ca
 
 ### Step 9 — Close
 
-Run `${DAE_CORE}/scripts/dae_fix.py --validate <fix-file>` (with `status: closed`) and `close_ready(rec)`. Hard preconditions: pin confirmed, `harden_results` passing `dae_handoff.harden_errors` (run by both `--validate` and `close_ready`, including the bug-line gate), `gap_analysis` non-empty, no unresolved blockers.
+Run `${DAE_CORE}/scripts/dae_fix.py --validate <fix-file>` (with `status: closed`) and `close_ready(rec, fix_file)` (it finds the methodology root from the fix file's path, not the cwd). Hard preconditions: pin confirmed, `harden_results` passing `dae_handoff.harden_errors` (run by both `--validate` and `close_ready`, including the bug-line gate), `gap_analysis` non-empty, no unresolved blockers.
 
 Emit a handoff that reference-links each `feature_refs[*]/progress.md`. Set `status: closed`.
 

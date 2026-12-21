@@ -13,6 +13,7 @@ Usage:
                                              latest-complete checkpoint, gaps,
                                              and last handoff (project-wide)
 """
+import datetime
 import json
 import os
 import re
@@ -26,13 +27,24 @@ import dae_resolve
 NON_SKILL_CHECKPOINTS = (0, 1.5)
 
 # Features whose feature.md `created:` date is on or after this need real-app
-# evidence at CP7. Older features (or ones with no `created:`) were already in
-# flight when the gate shipped: they get a warning instead of a block.
+# evidence at CP7. Older features were already in flight when the gate shipped:
+# they get a warning instead of a block. A missing or malformed date is not old.
 REAL_RUN_CUTOFF = "2026-10-20"
 
 # Same pattern for CP8: features created on or after this need checked
 # harden_results; older ones get a warning.
 HARDEN_CUTOFF = "2026-12-21"
+
+
+def before_cutoff(stamp, cutoff):
+    """True only for a valid YYYY-MM-DD (first 10 chars of `stamp`) earlier than `cutoff`.
+    Missing or malformed is NOT before: fail closed, the full rules apply."""
+    day = str(stamp or "")[:10]
+    try:
+        datetime.datetime.strptime(day, "%Y-%m-%d")
+    except ValueError:
+        return False
+    return len(day) == 10 and day < cutoff
 
 
 def _num(val):
@@ -357,9 +369,8 @@ def audit(feature_dir):
     real_run_gaps, real_run_warnings = [], []
     harden_gaps, harden_warnings = [], []
     created = _feature_field(feature_dir, "created") or ""
-    dated = re.match(r"\d{4}-\d{2}-\d{2}", created)
-    legacy = not dated or created[:10] < REAL_RUN_CUTOFF
-    harden_legacy = not dated or created[:10] < HARDEN_CUTOFF
+    legacy = before_cutoff(created, REAL_RUN_CUTOFF)
+    harden_legacy = before_cutoff(created, HARDEN_CUTOFF)
     for fname, rec in _all_records(feature_dir):
         if rec["checkpoint"] is None or not _rec_complete(rec):
             continue

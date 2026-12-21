@@ -17,7 +17,7 @@ import sys
 
 import dae_resolve
 import dae_handoff
-from dae_handoff import HARDEN_CUTOFF, REAL_RUN_CUTOFF
+from dae_handoff import HARDEN_CUTOFF, REAL_RUN_CUTOFF, before_cutoff
 
 # Closed-set vocabularies
 STATUS_LIFECYCLE = {
@@ -396,7 +396,7 @@ def harden_check(rec, repo):
     return dae_handoff.harden_errors(
         rec.get("harden_results"), rec, res["methodology_root"] if res else repo,
         res["manifest"] if res and res["valid"] else None, fix=True,
-        legacy=(rec.get("slug") or "")[:10] < HARDEN_CUTOFF)
+        legacy=before_cutoff(rec.get("slug"), HARDEN_CUTOFF))
 
 
 def validate(rec, repo):
@@ -407,7 +407,7 @@ def validate(rec, repo):
     new = (evidence_errors(rec) or repro_order_errors(rec, repo)) + ladder
     harden, hwarn = harden_check(rec, repo) if rec.get("status") == "closed" else ([], [])
     warnings = warnings + ["in-flight, dated before %s: %s" % (HARDEN_CUTOFF, e) for e in hwarn]
-    if (rec.get("slug") or "")[:10] < REAL_RUN_CUTOFF:
+    if before_cutoff(rec.get("slug"), REAL_RUN_CUTOFF):
         return validate_fix(rec) + harden, warnings + ["in-flight, dated before %s: %s" % (
             REAL_RUN_CUTOFF, e) for e in new]
     return validate_fix(rec) + new + harden, warnings
@@ -604,11 +604,12 @@ def has_unresolved_blockers(rec):
     return False
 
 
-def close_ready(rec, repo="."):
+def close_ready(rec, fix_file):
     """Combines all close-gate preconditions:
       - status is at least 'gap-analyzed' (i.e., reached gap analysis)
       - is_pin_confirmed(rec)
-      - no harden_check(rec, repo) errors (same validator as --validate)
+      - no harden_check errors (same validator as --validate; the methodology root comes from
+        fix_file's own path, never the cwd)
       - rec.gap_analysis is non-empty (even a single {category: none, ...} counts)
       - not has_unresolved_blockers(rec)
     """
@@ -630,7 +631,7 @@ def close_ready(rec, repo="."):
     if not is_pin_confirmed(rec):
         return False
 
-    if harden_check(rec, repo)[0]:
+    if harden_check(rec, os.path.dirname(os.path.abspath(fix_file)))[0]:
         return False
 
     # gap_analysis non-empty

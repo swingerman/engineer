@@ -605,6 +605,50 @@ class HardenGateTests(unittest.TestCase):
             self.assertEqual(dae_fix.close_ready(r, fixes), ready)
             self.assertEqual(not any("harden_results" in e for e in errs), ready)
 
+    def test_close_ready_ignores_cwd(self):
+        """Score 40 fails the fix's own project (min 70) even when the cwd project's min is 10."""
+        import dae_fix
+        self._project()
+        other = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, other)
+        os.makedirs(os.path.join(other, ".engineer"))
+        with open(os.path.join(other, ".engineer", "manifest.yml"), "w") as f:
+            f.write("methodology_version: 1\nroadmap:\n  type: local\ntracker:\n  type: local\n"
+                    "quality_thresholds:\n  mutation_score_min: 10\n")
+        fixes = os.path.join(self.root, "fixes")
+        os.makedirs(fixes)
+        rec = {"slug": "2026-12-22-x", "title": "X", "status": "gap-analyzed", "severity": "high",
+               "blocks_user": False, "feature_refs": ["f"], "gap_analysis": [{"category": "none"}],
+               "pin_confirmation": {"feature_refs": [{"feature": "f", "red_run": {"result": "red"}}]},
+               "followups": [], "harden_results": self._hr(mutation_score=40,
+                                                          bug_line_mutation_confirmed=True)}
+        cwd = os.getcwd()
+        os.chdir(other)
+        self.addCleanup(os.chdir, cwd)
+        self.assertFalse(dae_fix.close_ready(rec, os.path.join(fixes, "x.md")))
+        rec["harden_results"]["mutation_score"] = 80
+        self.assertTrue(dae_fix.close_ready(rec, os.path.join(fixes, "x.md")))
+
+    def test_bad_dates_are_not_legacy(self):
+        import dae_fix
+        for bad in ("", None, "1-x", "2026-13-45-x", "abcd-ef-gh"):
+            self.assertFalse(dh.before_cutoff(bad, dh.HARDEN_CUTOFF), bad)
+        self.assertTrue(dh.before_cutoff("2026-05-15-x", dh.HARDEN_CUTOFF))
+        self.assertFalse(dh.before_cutoff("2026-12-21", dh.HARDEN_CUTOFF))
+        self._project()
+        fixes = os.path.join(self.root, "fixes")
+        os.makedirs(fixes)
+        for slug in ("", "1-x"):  # full rules: the bare floor block is not enough
+            rec = {"slug": slug, "title": "X", "status": "closed", "severity": "high",
+                   "blocks_user": False, "harden_results": {
+                       "bug_line_mutation_confirmed": True, "mutation_score": 90, "arch_check": "ok"}}
+            errs, _ = dae_fix.validate(rec, fixes)
+            self.assertTrue([e for e in errs if "advisor.rows" in e], slug)
+        # a feature with no created date also gets the full harden rules
+        fdir = self._project(created="")
+        ok, msg = self._gate(fdir, self._hr(mutation_score=40))
+        self.assertFalse(ok)
+
     def test_old_fix_keeps_floor_and_warns_on_new_rules(self):
         import dae_fix
         self._project()

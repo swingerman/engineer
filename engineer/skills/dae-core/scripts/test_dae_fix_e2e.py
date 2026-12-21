@@ -6,6 +6,8 @@ import unittest
 
 import dae_fix
 
+FIX_FILE = os.path.join(tempfile.gettempdir(), "fixes", "x.md")  # only its directory matters
+
 _GOOD_HARDEN = {
     "bug_line_mutation_confirmed": True,
     "mutation_score": 0.92,
@@ -55,7 +57,7 @@ class HappyPathScenarios(FixE2EBase):
             severity="high", blocks_user=True, workaround="restart-the-app"))
         # Capture
         self.assertEqual(rec["status"], "investigating")
-        self.assertFalse(dae_fix.close_ready(rec))
+        self.assertFalse(dae_fix.close_ready(rec, FIX_FILE))
 
         # Investigate — auto match
         rec["feature_refs"] = ["042-auth-session"]
@@ -70,17 +72,17 @@ class HappyPathScenarios(FixE2EBase):
                                            "features/042-auth-session/specs/cache.spec.md")
         rec["status"] = "pinned"
         self.assertTrue(dae_fix.is_pin_confirmed(rec))
-        self.assertFalse(dae_fix.close_ready(rec))  # not hardened yet
+        self.assertFalse(dae_fix.close_ready(rec, FIX_FILE))  # not hardened yet
 
         # Fix → Verify
         rec["fix_commits"] = ["deadbeef"]
         rec["status"] = "verified"
-        self.assertFalse(dae_fix.close_ready(rec))
+        self.assertFalse(dae_fix.close_ready(rec, FIX_FILE))
 
         # Harden
         rec["harden_results"] = dict(_GOOD_HARDEN)
         rec["status"] = "hardened"
-        self.assertFalse(dae_fix.close_ready(rec))  # gap_analysis empty
+        self.assertFalse(dae_fix.close_ready(rec, FIX_FILE))  # gap_analysis empty
 
         # Gap analysis — one advisory finding
         rec["gap_analysis"] = [{"category": "missing_ac",
@@ -89,11 +91,11 @@ class HappyPathScenarios(FixE2EBase):
         rec["status"] = "gap-analyzed"
         self.assertEqual(dae_fix.blocker_categories(rec), [])
         self.assertFalse(dae_fix.has_unresolved_blockers(rec))
-        self.assertTrue(dae_fix.close_ready(rec))
+        self.assertTrue(dae_fix.close_ready(rec, FIX_FILE))
 
         # Close + consolidation
         rec["status"] = "closed"
-        self.assertTrue(dae_fix.close_ready(rec))
+        self.assertTrue(dae_fix.close_ready(rec, FIX_FILE))
         entries = dae_fix.render_consolidation_entries(rec)
         self.assertEqual(len(entries), 1)
         self.assertIn("missing_ac", entries[0])
@@ -124,7 +126,7 @@ class HappyPathScenarios(FixE2EBase):
         rec["gap_analysis"] = [{"category": "none", "finding": "Spec already covered it."}]
         rec["status"] = "gap-analyzed"
         self.assertFalse(dae_fix.has_unresolved_blockers(rec))
-        self.assertTrue(dae_fix.close_ready(rec))
+        self.assertTrue(dae_fix.close_ready(rec, FIX_FILE))
 
 
 class GateRejectionScenarios(FixE2EBase):
@@ -144,7 +146,7 @@ class GateRejectionScenarios(FixE2EBase):
         rec["harden_results"] = dict(_GOOD_HARDEN)
         rec["gap_analysis"] = [{"category": "none", "finding": "trivial"}]
         rec["status"] = "gap-analyzed"
-        self.assertFalse(dae_fix.close_ready(rec))
+        self.assertFalse(dae_fix.close_ready(rec, FIX_FILE))
 
     def test_scenario_4_multi_feature_pin_per_feature(self):
         """Two feature_refs; partial RED → False; both RED → True; full cycle."""
@@ -182,13 +184,13 @@ class GateRejectionScenarios(FixE2EBase):
         self.assertIn("incomplete_spec", blockers)
         self.assertIn("missing_ac", blockers)
         self.assertTrue(dae_fix.has_unresolved_blockers(rec))
-        self.assertFalse(dae_fix.close_ready(rec))
+        self.assertFalse(dae_fix.close_ready(rec, FIX_FILE))
 
         # Apply all blocker followups → close_ready True
         rec["followups"] = [{"category": "incomplete_spec", "status": "applied"},
                             {"category": "missing_ac", "status": "applied"}]
         self.assertFalse(dae_fix.has_unresolved_blockers(rec))
-        self.assertTrue(dae_fix.close_ready(rec))
+        self.assertTrue(dae_fix.close_ready(rec, FIX_FILE))
 
     def test_scenario_5_loose_fix_no_feature(self):
         """Empty feature_refs → is_pin_confirmed True; no_feature gap; list_open_fixes works."""
@@ -212,7 +214,7 @@ class GateRejectionScenarios(FixE2EBase):
         rec["status"] = "gap-analyzed"
         self.assertEqual(dae_fix.blocker_categories(rec), [])
         self.assertFalse(dae_fix.has_unresolved_blockers(rec))
-        self.assertTrue(dae_fix.close_ready(rec))
+        self.assertTrue(dae_fix.close_ready(rec, FIX_FILE))
 
         # list_open_fixes: appears while open; disappears when closed
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -239,11 +241,11 @@ class GateRejectionScenarios(FixE2EBase):
         self.assertTrue(dae_fix.is_pin_confirmed(rec))
         self.assertIn("architecture_violation", dae_fix.blocker_categories(rec))
         self.assertTrue(dae_fix.has_unresolved_blockers(rec))
-        self.assertFalse(dae_fix.close_ready(rec))
+        self.assertFalse(dae_fix.close_ready(rec, FIX_FILE))
 
         rec["followups"][0]["status"] = "applied"
         self.assertFalse(dae_fix.has_unresolved_blockers(rec))
-        self.assertTrue(dae_fix.close_ready(rec))
+        self.assertTrue(dae_fix.close_ready(rec, FIX_FILE))
 
     def test_scenario_7_user_blocking_promotes_advisory_to_blocker(self):
         """blocks_user=True+workaround=none promotes inadequate_verification to blocker."""
@@ -256,11 +258,11 @@ class GateRejectionScenarios(FixE2EBase):
         # blocks_user+none → inadequate_verification is a blocker
         self.assertIn("inadequate_verification", dae_fix.blocker_categories(rec))
         self.assertTrue(dae_fix.has_unresolved_blockers(rec))
-        self.assertFalse(dae_fix.close_ready(rec))
+        self.assertFalse(dae_fix.close_ready(rec, FIX_FILE))
 
         rec["followups"] = [{"category": "inadequate_verification", "status": "applied"}]
         self.assertFalse(dae_fix.has_unresolved_blockers(rec))
-        self.assertTrue(dae_fix.close_ready(rec))
+        self.assertTrue(dae_fix.close_ready(rec, FIX_FILE))
 
         # Contrast: same gap but WITH a workaround → inadequate_verification is advisory only
         rec2 = self._full_happy_rec("2026-05-25-checkout-broken", "099-checkout",
@@ -292,7 +294,7 @@ class GateRejectionScenarios(FixE2EBase):
         rec["status"] = "gap-analyzed"
         self.assertEqual(dae_fix.blocker_categories(rec), [])
         self.assertFalse(dae_fix.has_unresolved_blockers(rec))
-        self.assertTrue(dae_fix.close_ready(rec))
+        self.assertTrue(dae_fix.close_ready(rec, FIX_FILE))
 
         # category=none is "explicitly nothing to learn" — no consolidation entry
         entries = dae_fix.render_consolidation_entries(rec)
@@ -314,9 +316,9 @@ class GateRejectionScenarios(FixE2EBase):
                                  "mutation_score": 0.88, "arch_check": "passed"}
         rec["gap_analysis"] = [{"category": "none", "finding": "trivial"}]
         rec["status"] = "gap-analyzed"
-        self.assertFalse(dae_fix.close_ready(rec))
+        self.assertFalse(dae_fix.close_ready(rec, FIX_FILE))
         rec["harden_results"]["bug_line_mutation_confirmed"] = True
-        self.assertTrue(dae_fix.close_ready(rec))
+        self.assertTrue(dae_fix.close_ready(rec, FIX_FILE))
 
 
 if __name__ == "__main__":

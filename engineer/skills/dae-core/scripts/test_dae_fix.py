@@ -6,6 +6,8 @@ import os
 
 import dae_fix
 
+FIX_FILE = os.path.join(tempfile.gettempdir(), "fixes", "x.md")  # only its directory matters
+
 
 class TestParseFix(unittest.TestCase):
     """Tests for parse_fix function"""
@@ -430,6 +432,7 @@ class TestCloseReady(unittest.TestCase):
     def test_close_ready_happy_path(self):
         """Scenario 15: happy path — all gates green → True"""
         rec = {
+            "slug": "2026-05-15-test",
             "status": "gap-analyzed",
             "feature_refs": ["auth-module"],
             "pin_confirmation": {
@@ -449,7 +452,7 @@ class TestCloseReady(unittest.TestCase):
             "workaround": None,
             "followups": [],
         }
-        self.assertTrue(dae_fix.close_ready(rec))
+        self.assertTrue(dae_fix.close_ready(rec, FIX_FILE))
 
     def test_close_ready_rejects_early_status(self):
         """Scenario 16a: rejects status too early"""
@@ -469,7 +472,7 @@ class TestCloseReady(unittest.TestCase):
             "gap_analysis": [{"category": "none"}],
             "followups": [],
         }
-        self.assertFalse(dae_fix.close_ready(rec))
+        self.assertFalse(dae_fix.close_ready(rec, FIX_FILE))
 
     def test_close_ready_rejects_pin_missing(self):
         """Scenario 16b: rejects pin missing"""
@@ -485,7 +488,7 @@ class TestCloseReady(unittest.TestCase):
             "gap_analysis": [{"category": "none"}],
             "followups": [],
         }
-        self.assertFalse(dae_fix.close_ready(rec))
+        self.assertFalse(dae_fix.close_ready(rec, FIX_FILE))
 
     def test_close_ready_rejects_not_hardened(self):
         """Old floor stays a hard error for pre-cutoff fixes."""
@@ -499,12 +502,12 @@ class TestCloseReady(unittest.TestCase):
             "followups": [],
         }
         good = {"bug_line_mutation_confirmed": True, "mutation_score": 0.95, "arch_check": "passed"}
-        self.assertTrue(dae_fix.close_ready(dict(rec, harden_results=good)))
+        self.assertTrue(dae_fix.close_ready(dict(rec, harden_results=good), FIX_FILE))
         for k, bad in (("bug_line_mutation_confirmed", False), ("mutation_score", None),
                        ("arch_check", None)):
-            self.assertFalse(dae_fix.close_ready(dict(rec, harden_results=dict(good, **{k: bad}))), k)
-        self.assertTrue(dae_fix.close_ready(dict(rec, harden_results=dict(good, mutation_score={"skipped": "x"}))))
-        self.assertFalse(dae_fix.close_ready(rec))
+            self.assertFalse(dae_fix.close_ready(dict(rec, harden_results=dict(good, **{k: bad})), FIX_FILE), k)
+        self.assertTrue(dae_fix.close_ready(dict(rec, harden_results=dict(good, mutation_score={"skipped": "x"})), FIX_FILE))
+        self.assertFalse(dae_fix.close_ready(rec, FIX_FILE))
 
     def test_close_ready_rejects_empty_gap_analysis(self):
         """Scenario 16d: rejects gap_analysis empty"""
@@ -524,7 +527,7 @@ class TestCloseReady(unittest.TestCase):
             "gap_analysis": [],  # empty!
             "followups": [],
         }
-        self.assertFalse(dae_fix.close_ready(rec))
+        self.assertFalse(dae_fix.close_ready(rec, FIX_FILE))
 
     def test_close_ready_rejects_unresolved_blocker(self):
         """Scenario 16e: rejects unresolved blocker"""
@@ -550,11 +553,12 @@ class TestCloseReady(unittest.TestCase):
                 {"category": "architecture_violation", "status": "open"},
             ],
         }
-        self.assertFalse(dae_fix.close_ready(rec))
+        self.assertFalse(dae_fix.close_ready(rec, FIX_FILE))
 
     def test_close_ready_trivial_fix(self):
         """Scenario 17: accepts trivial fix with gap_analysis: [{category: 'none', ...}]"""
         rec = {
+            "slug": "2026-05-15-test",
             "status": "gap-analyzed",
             "feature_refs": [],
             "pin_confirmation": None,
@@ -570,7 +574,7 @@ class TestCloseReady(unittest.TestCase):
             "workaround": None,
             "followups": [],
         }
-        self.assertTrue(dae_fix.close_ready(rec))
+        self.assertTrue(dae_fix.close_ready(rec, FIX_FILE))
 
 
 class TestListOpenFixes(unittest.TestCase):
