@@ -27,8 +27,8 @@ import dae_resolve
 NON_SKILL_CHECKPOINTS = (0, 1.5)
 
 # Features whose feature.md `created:` date is on or after this need real-app
-# evidence at CP7. Older features were already in flight when the gate shipped:
-# they get a warning instead of a block. A missing or malformed date is not old.
+# evidence at CP7. Older features (or ones with no `created:`) were already in
+# flight when the gate shipped: they get a warning instead of a block.
 REAL_RUN_CUTOFF = "2026-10-20"
 
 # Same pattern for CP8: features created on or after this need checked
@@ -368,9 +368,11 @@ def audit(feature_dir):
     complete = set()
     real_run_gaps, real_run_warnings = [], []
     harden_gaps, harden_warnings = [], []
-    created = _feature_field(feature_dir, "created") or ""
-    legacy = before_cutoff(created, REAL_RUN_CUTOFF)
-    harden_legacy = before_cutoff(created, HARDEN_CUTOFF)
+    created = _feature_field(feature_dir, "created")
+    # feature-init has written `created:` since 0.35, so a feature with none is an old in-flight
+    # one (warn). A `created:` that is present but malformed is strict (before_cutoff is False).
+    legacy = created is None or before_cutoff(created, REAL_RUN_CUTOFF)
+    harden_legacy = created is None or before_cutoff(created, HARDEN_CUTOFF)
     for fname, rec in _all_records(feature_dir):
         if rec["checkpoint"] is None or not _rec_complete(rec):
             continue

@@ -427,6 +427,16 @@ class RealRunGateTests(unittest.TestCase):
         self.assertTrue(ok)
         self.assertIn("WARNING", msg)
 
+    def test_created_absent_warns_garbage_blocks(self):
+        fdir = self._project(created="garbage")
+        self._write(fdir, "")
+        self.assertFalse(dh.gate(fdir, 7)[0])
+        with open(os.path.join(fdir, "feature.md"), "w") as f:  # no created: at all
+            f.write("---\nslug: 001-a\n---\n")
+        ok, msg = dh.gate(fdir, 7)
+        self.assertTrue(ok)
+        self.assertIn("WARNING", msg)
+
 
 def _yaml(v, depth):
     """Block YAML for the subset read_manifest parses (maps, lists of maps, scalars)."""
@@ -644,10 +654,19 @@ class HardenGateTests(unittest.TestCase):
                        "bug_line_mutation_confirmed": True, "mutation_score": 90, "arch_check": "ok"}}
             errs, _ = dae_fix.validate(rec, fixes)
             self.assertTrue([e for e in errs if "advisor.rows" in e], slug)
-        # a feature with no created date also gets the full harden rules
-        fdir = self._project(created="")
-        ok, msg = self._gate(fdir, self._hr(mutation_score=40))
-        self.assertFalse(ok)
+
+    def test_feature_created_absent_warns_garbage_strict_valid_compares(self):
+        bad = self._hr(mutation_score=40)
+        fdir = self._project()
+        path = os.path.join(fdir, "feature.md")
+        for created, ok in (("garbage", False), ("2026-12-20", True), ("2026-12-21", False)):
+            fdir = self._project(created=created)
+            self.assertEqual(self._gate(fdir, bad)[0], ok, created)
+        with open(path, "w") as f:  # no created: field at all
+            f.write("---\nslug: 001-a\n---\n")
+        ok, msg = dh.gate(fdir, 8)
+        self.assertTrue(ok)
+        self.assertIn("WARNING", msg)
 
     def test_old_fix_keeps_floor_and_warns_on_new_rules(self):
         import dae_fix
