@@ -64,7 +64,7 @@ create one TodoWrite todo per step. See
 4. **Mutation** (if selected; this is the only place mutation runs, and never when `dae_advise.py` printed `scored`, so carry the earlier `mutation_*` fields forward). Delete the ledger (`<feature-dir>/mutation-budget.json`, or `<fix-file>.mutation-budget.json` in fix mode). Get the scope from
    `dae_mutbudget.py scope <root> <changed functions from the diff>` (`ALL` only when
    `mutation.scope: all`). Run `engineer-atdd-mutate` on exactly that scope, then
-   `engineer:kill-mutants` on the survivors. Both call `dae_mutbudget.py` (exit 4 = over
+   `engineer:kill-mutants` on the survivors. Both call `dae_mutbudget.py` (exit 5 = this commit is already scored: do not run mutation; exit 4 = over
    budget: stop, report the survivors, do not continue) with the feature dir (fix mode: the fix file); the script derives the ledger path. Dispatch the
    mutation runs and re-runs at `model_class: economy`; only the agent writing kill tests
    stays on inherit. Record the ledger path (see above) as `harden_results.mutation_budget`. The tool is the `tool` that
@@ -161,7 +161,7 @@ Block YAML only: the handoff parser reads no `{...}` flow maps. A feature
 created on/after 2026-12-21 (`dae_handoff.py` `HARDEN_CUTOFF`) can't pass CP8,
 and a fix can't close, unless `harden_errors()` finds all of this: `advisor.rows` is non-empty, every `tool` is a known id and
 each of introversion, mutation, tlaplus, lean has a row; at effective autonomy `high` every `recommend` row is
-selected (below high only `decided_by: human` may deselect one); a `recommend` mutation, tlaplus or lean row needs a forcing signal (`dae_advise.py`), and only a human selects a `consider` row; a selected
+selected (below high only `decided_by: human` may deselect one); a mutation, tlaplus or lean row is `recommend` exactly when `dae_advise.py` reports a forcing signal (a human may override with a row `override_reason`), and only a human selects a `consider` row; a selected
 row has a result (`{skipped: …}` only for unselected rows); `mutation_score` ≥
 `quality_thresholds.mutation_score_min` with a `mutation_commit`; the
 `mutation_budget` ledger exists and is within the manifest limits;

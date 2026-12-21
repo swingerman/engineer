@@ -22,47 +22,94 @@ EXPENSIVE = ("mutation", "tlaplus", "lean")
 
 
 def forcing(fm, manifest, crap):
-    """Reasons an EXPENSIVE row may be `recommend`; [] = it must be `consider`."""
+    """Reasons an EXPENSIVE row must be `recommend`; [] = it may be `consider`.
+
+    Fails closed: an unreadable input (not a mapping, no valid manifest) is itself a reason.
+    """
+    if not isinstance(fm, dict):
+        return ["unreadable feature/fix record"]
+    if not isinstance(manifest, dict):
+        return ["unreadable manifest"]
     out = []
-    diverse, why = dae_diverse.evaluate(fm if isinstance(fm, dict) else {})
+    diverse, why = dae_diverse.evaluate(fm)
     if diverse:
         out.append(why)
-    if isinstance(crap, dict) and crap.get("offenders"):
+    if crap is not None and not isinstance(crap, dict):
+        out.append("unreadable crap_results: %s" % (crap if isinstance(crap, str) else "not a mapping"))
+    elif crap and crap.get("offenders"):
         out.append("CRAP over threshold on changed functions")
-    if ((manifest or {}).get("harden") or {}).get("required") is True:
+    if (manifest.get("harden") or {}).get("required") is True:
         out.append("harden.required")
     return out
 
 
 def scored(hr, root):
-    """HEAD's SHA if hr's mutation_score was measured on it, else None."""
+    """HEAD's SHA if hr verifiably scored mutation on it (score + verified full SHA), else None."""
     score = hr.get("mutation_score") if isinstance(hr, dict) else None
     if isinstance(score, bool) or not isinstance(score, (int, float)):
         return None
     p = subprocess.run(["git", "-C", root, "rev-parse", "HEAD"], capture_output=True, text=True)
     head = p.stdout.strip() if p.returncode == 0 else ""
-    rec = str(hr.get("mutation_commit_verified") or hr.get("mutation_commit") or "")
-    return head if head and len(rec) >= 7 and head.startswith(rec) else None
+    return head if head and hr.get("mutation_commit_verified") == head else None
+
+
+def _unparsed(v):
+    """The first scalar that is an unterminated flow list/map: read_manifest keeps it as text."""
+    if isinstance(v, str):
+        return v if v[:1] in "[{" else None
+    kids = v.values() if isinstance(v, dict) else v if isinstance(v, list) else ()
+    return next((u for u in map(_unparsed, kids) if u), None)
+
+
+def _frontmatter(path):
+    with open(path, encoding="utf-8") as f:
+        data = dae_resolve.read_manifest(dae_resolve.extract_frontmatter(f.read()) or "")
+    bad = _unparsed(data)
+    if bad:
+        raise dae_resolve.ManifestError("unterminated value %r" % bad)
+    return data
+
+
+def handoff_results(feature_dir):
+    """(harden_results of the latest CP8 handoff, crap_results of the latest CP7 one).
+
+    A value is None when none is recorded, or an error string when a handoff is unreadable."""
+    hdir = os.path.join(feature_dir, "handoffs")
+    out = {7: None, 8: None}
+    for name in sorted(os.listdir(hdir)) if os.path.isdir(hdir) else []:
+        if not name.endswith(".md"):
+            continue
+        try:
+            data = _frontmatter(os.path.join(hdir, name))
+        except (OSError, dae_resolve.ManifestError) as e:
+            return ("unreadable handoffs/%s: %s" % (name, e),) * 2
+        if isinstance(data, dict) and str(data.get("checkpoint")) in ("7", "8"):
+            key, field = (7, "crap_results") if str(data["checkpoint"]) == "7" else (8, "harden_results")
+            if data.get(field) is not None:
+                out[key] = data[field]
+    return out[8], out[7]
 
 
 def _load(target):
-    """(fm, harden_results, crap_results, root, manifest) for a feature dir or fix.md."""
-    import dae_handoff
+    """(fm, harden_results, crap_results, root, manifest) for a feature dir or fix.md.
+
+    fm is an error string when feature.md / the fix is unreadable (forcing then forces)."""
     fix = os.path.isfile(target)
     d = os.path.dirname(os.path.abspath(target)) if fix else target
-    path = target if fix else os.path.join(target, "feature.md")
     try:
-        with open(path, encoding="utf-8") as f:
-            fm = dae_resolve.read_manifest(dae_resolve.extract_frontmatter(f.read()) or "")
-    except (OSError, dae_resolve.ManifestError):
-        fm = {}
-    res = dae_resolve.resolve(d)
+        fm = _frontmatter(target if fix else os.path.join(target, "feature.md"))
+        if not isinstance(fm, dict):
+            raise dae_resolve.ManifestError("not a mapping")
+    except (OSError, dae_resolve.ManifestError) as e:
+        fm = "unreadable %s: %s" % (os.path.basename(target) if fix else "feature.md", e)
+    res = dae_resolve.resolve(d) if os.path.isdir(d) else None
     root = res["methodology_root"] if res else os.path.abspath(d)
     manifest = res["manifest"] if res and res["valid"] else None
-    recs = [dict(fm, checkpoint=8)] if fix else [r for _, r in dae_handoff._all_records(target)]
-    last = lambda cp, key: next((r[key] for r in reversed(recs)  # noqa: E731
-                                 if r.get("checkpoint") == cp and r.get(key)), None)
-    return fm, last(8, "harden_results"), last(8 if fix else 7, "crap_results"), root, manifest
+    if fix:
+        hr, crap = (fm.get("harden_results"), fm.get("crap_results")) if isinstance(fm, dict) else (None, None)
+    else:
+        hr, crap = handoff_results(target)
+    return fm, hr, crap, root, manifest
 
 
 def main(argv):
@@ -70,7 +117,12 @@ def main(argv):
         sys.stderr.write("usage: dae_advise.py <feature-dir | fix.md>\n")
         return 2
     fm, hr, crap, root, manifest = _load(argv[0])
-    print(json.dumps({"forced": forcing(fm, manifest, crap), "scored": scored(hr, root)}))
+    forced = forcing(fm, manifest, crap)
+    if isinstance(fm, str):
+        forced = [fm] + forced
+    if isinstance(hr, str):
+        forced.append(hr)
+    print(json.dumps({"forced": forced, "scored": scored(hr, root)}))
     return 0
 
 

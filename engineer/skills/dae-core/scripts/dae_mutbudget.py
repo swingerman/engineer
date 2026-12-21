@@ -11,7 +11,8 @@ Usage:
   dae_mutbudget.py scope <root> [function-id ...]   ALL (scope: all), else the changed ids
   dae_mutbudget.py run   <root> <target> <mutants>   charge a mutation run's mutant count
   dae_mutbudget.py round <root> <target>             charge one kill round
-Exit codes: 0 ok, 2 bad limit in the manifest, 3 usage error, 4 over budget -- stop, report the survivors, do not continue
+Exit codes: 0 ok, 2 bad limit in the manifest, 3 usage error, 4 over budget -- stop, report the survivors, do not continue,
+5 already scored: harden_results holds a verified mutation_commit equal to HEAD; mutation does not run twice
 """
 import json
 import os
@@ -51,6 +52,13 @@ def ledger_path(target):
 
 
 def _gate(root, target, kind, n):
+    if kind == "mutants":
+        import dae_advise
+        head = dae_advise.scored(dae_advise._load(target)[1], root)
+        if head:
+            print("ALREADY SCORED: harden_results records a verified mutation_commit %s equal to "
+                  "HEAD. Mutation does not run twice for one commit." % head, file=sys.stderr)
+            return 5
     path = ledger_path(target)
     lim = limits(root)
     bad = _bad_limits(lim)

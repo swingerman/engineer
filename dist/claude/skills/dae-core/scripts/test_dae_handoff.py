@@ -485,7 +485,7 @@ class HardenGateTests(unittest.TestCase):
     def _hr(self, rows=None, **over):
         """A clean block: mutation recommended+selected, the other CP8 tools skipped."""
         rows = rows if rows is not None else [{"tool": "mutation", "verdict": "recommend", "selected": True}] + [
-            {"tool": t, "verdict": "skip", "selected": False}
+            {"tool": t, "verdict": "skip", "selected": False, "override_reason": "no fit"}
             for t in ("introversion", "tlaplus", "lean")]
         hr = {"advisor": {"decided_by": "human", "rows": rows},
               "mutation_score": 80, "mutation_commit": self.sha,
@@ -499,7 +499,8 @@ class HardenGateTests(unittest.TestCase):
         """Rows for the four CP8 tools: tool=(verdict, selected)."""
         d = {"introversion": ("skip", False), "mutation": ("skip", False),
              "tlaplus": ("skip", False), "lean": ("skip", False), **verdicts}
-        return [{"tool": t, "verdict": v, "selected": sel} for t, (v, sel) in d.items()]
+        return [{"tool": t, "verdict": v, "selected": sel, "override_reason": "no fit"}
+                for t, (v, sel) in d.items()]
 
     def _gate(self, fdir, hr):
         text = _handoff("harden", "v", 8).replace(
@@ -569,6 +570,32 @@ class HardenGateTests(unittest.TestCase):
         self.assertIn("mutation is recommend with no forcing signal", msg)
         rows = self._rows(mutation=("consider", False))
         self.assertTrue(self._gate(fdir, self._hr(rows=rows, mutation_score=None))[0])
+
+    def test_forced_expensive_row_cannot_be_dodged(self):
+        """size L forces mutation/tlaplus/lean: consider or skip needs a human and a reason."""
+        fdir = self._project()
+        rows = self._rows(mutation=("recommend", True))
+        for r in rows:
+            r.pop("override_reason")
+        ok, msg = self._gate(fdir, self._hr(rows=rows))
+        self.assertFalse(ok)
+        self.assertIn("tlaplus is skip but forced", msg)
+        for r in rows:
+            r["override_reason"] = "  "
+        self.assertFalse(self._gate(fdir, self._hr(rows=rows))[0])
+        for r in rows:
+            r["override_reason"] = "no concurrency here"
+        self.assertTrue(self._gate(fdir, self._hr(rows=rows))[0])
+        adv = {"decided_by": "advisor", "rows": rows}
+        self._blocked("tlaplus is skip but forced", self._hr(advisor=adv), level="high")
+
+    def test_forced_mutation_may_skip_when_already_scored_at_head(self):
+        rows = self._rows()
+        for r in rows:
+            r.pop("override_reason")
+            if r["tool"] != "mutation":
+                r["override_reason"] = "no fit"
+        self.assertTrue(self._gate(self._project(), self._hr(rows=rows))[0])  # score at HEAD
 
     def test_advisor_never_selects_a_consider_row(self):
         rows = self._rows(mutation=("consider", True))

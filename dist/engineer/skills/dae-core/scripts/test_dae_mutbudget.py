@@ -1,6 +1,9 @@
 """Tests for dae_mutbudget.py."""
+import contextlib
+import io
 import json
 import os
+import subprocess
 import tempfile
 import unittest
 
@@ -13,6 +16,39 @@ def _root(mutation=""):
     with open(os.path.join(d, ".engineer", "manifest.yml"), "w") as f:
         f.write("mutation:\n" + mutation if mutation else "")
     return d
+
+
+class ScoredRefusalTests(unittest.TestCase):
+    """`run` refuses when harden_results already holds a verified mutation_commit == HEAD."""
+
+    def _run(self, hr_yaml):
+        root = _root()
+        git = lambda *a: subprocess.run(["git", "-C", root, "-c", "user.name=t", "-c", "user.email=t@t",
+                                         *a], capture_output=True, text=True, check=True).stdout.strip()
+        git("init", "-q")
+        git("commit", "--allow-empty", "-m", "x")
+        head = git("rev-parse", "HEAD")
+        fdir = os.path.join(root, "features", "001-a")
+        os.makedirs(os.path.join(fdir, "handoffs"))
+        with open(os.path.join(fdir, "feature.md"), "w") as f:
+            f.write("---\nslug: 001-a\n---\n")
+        with open(os.path.join(fdir, "handoffs", "h8.md"), "w") as f:
+            f.write("---\ncheckpoint: 8\nharden_results:\n%s---\n" % hr_yaml.replace("HEAD", head))
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            return mb.main(["x", "run", root, fdir, "3"]), err.getvalue()
+
+    def test_same_sha_refused(self):
+        rc, msg = self._run("  mutation_score: 80\n  mutation_commit: HEAD\n"
+                            "  mutation_commit_verified: HEAD\n")
+        self.assertEqual(rc, 5)
+        self.assertIn("ALREADY SCORED", msg)
+
+    def test_other_sha_no_score_or_unverified_allowed(self):
+        for hr in ("  mutation_score: 80\n  mutation_commit_verified: %s\n" % ("a" * 40),
+                   "  mutation_commit: HEAD\n  mutation_commit_verified: HEAD\n",
+                   "  mutation_score: 80\n  mutation_commit: HEAD\n"):
+            self.assertEqual(self._run(hr)[0], 0, hr)
 
 
 class BudgetTests(unittest.TestCase):

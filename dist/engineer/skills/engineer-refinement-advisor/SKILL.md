@@ -54,12 +54,18 @@ still noise, and an expensive one that fits is worth its cost. Judge each one
 against the signals below.
 
 **One rule for the expensive tools** (`mutation`, `tlaplus`, `lean`): run
-`${DAE_CORE}/scripts/dae_advise.py <feature_dir | fix.md>` (prints `{forced, scored}`). They may be
-`recommend` only when `forced` is non-empty (size L/XL, `charter_flagged`, CRAP
-offenders in CP7's `crap_results`, or `harden.required`). Otherwise a tool that fits is
-`consider`: offered, never auto-selected. `dae_handoff.py` rejects an expensive
-`recommend` without a signal. If `scored` is set, mutation is `skip` (its score already
-stands at HEAD). Judgement keeps only whether the code fits the tool.
+`${DAE_CORE}/scripts/dae_advise.py <feature_dir | fix.md>` (prints `{forced, scored}`). Copy `forced`
+verbatim into a `forcing:` field on each expensive row. Unreadable input (bad feature.md,
+handoff or manifest) shows up in `forced`, so it forces.
+- `forced` non-empty (size L/XL, `charter_flagged`, CRAP offenders in CP7's `crap_results`,
+  `harden.required`, or unreadable input): the row is `recommend`. Only `decided_by: human`
+  with a non-empty `override_reason` on the row may make it `consider` or `skip`.
+- `forced` empty: a tool that fits is `consider` (offered, never auto-selected); never `recommend`.
+- `scored` set: mutation is `skip` (a verified score already stands at HEAD).
+
+`dae_handoff.py` recomputes the signals itself and rejects both a forced row that isn't
+`recommend` (without that override) and an unforced `recommend`. Judgement keeps only
+whether the code fits the tool.
 
 ## Signals, per tool
 
