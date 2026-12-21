@@ -93,7 +93,7 @@ If you are an AI agent asked to install or use DAE:
 | **Cursor** | `.cursor-plugin` in this repo; local test in `~/.cursor/plugins/local` (marketplace listing pending) | Skills, prefixed |
 | **Gemini CLI** | `gemini extensions install https://github.com/swingerman/engineer --ref master` (plain URL works once a release includes the manifest) | Skills, prefixed |
 | **GitHub Copilot / VS Code** | Add `swingerman/engineer` to `chat.plugins.marketplaces` (reads the Claude layout) | Skills (agents untested) |
-| **OpenCode, Windsurf, Kiro, Amp, Cline, Droid, pi, …** | `npx skills add https://github.com/swingerman/engineer/tree/master/dist/engineer` (`-a <agent>` to target one, `-g` for global) | Skills, prefixed |
+| **OpenCode** ([setup](docs/opencode.md)), Windsurf, Kiro, Amp, Cline, Droid, pi, … | `npx skills add https://github.com/swingerman/engineer/tree/master/dist/engineer` (`-a <agent>` to target one, `-g` for global) | Skills, prefixed |
 
 **Claude directory build.** The Claude directory only accepts mods and other machine-side code from Verified organizations, so its listing is `dist/claude/`: the same skills, agents and commands with no hooks and no mods (no deny guards, band or cost ledger). For those, install the full plugin from this repo's marketplace as above.
 
