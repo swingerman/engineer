@@ -11,7 +11,7 @@ FEATURE = "---\nslug: 042-x\nbranch: 042-x\nstatus: in-progress\n---\nbody\n"
 PROGRESS = "> ▶ CP8 Harden — 2/3 criteria met | NEXT: x | BLOCKED: none\n\n| 7 | Verify | done |\n| 8 | Harden | in-progress |\n"
 
 
-EXPRESS = FEATURE.replace("---\nbody", "gate_profile: {front: auto, verify: light, lane: express}\n---\nbody")
+EXPRESS = FEATURE.replace("---\nbody", "gate_profile: {front: auto, verify: human, lane: express}\n---\nbody")
 HANDOFF = "---\nskill: express\ncheckpoint: %s\nstatus: complete\nexit_criteria:\n  - met: true\n---\n"
 
 

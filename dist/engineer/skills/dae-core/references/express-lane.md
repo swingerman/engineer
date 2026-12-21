@@ -6,7 +6,7 @@ the `size` dial (`references/gate-profile.md`). It exists because the cost of a
 feature is the per-checkpoint context re-prime and the doc artifacts, not the
 code: a one-PR change should not pay for a five-artifact pipeline.
 
-`size: XS` → `gate_profile: { front: auto, verify: light, lane: express }`.
+`size: XS` → `gate_profile: { front: auto, verify: human, lane: express }`.
 
 ## What it keeps (the DAE benefit)
 
@@ -29,7 +29,7 @@ code: a one-PR change should not pay for a five-artifact pipeline.
   `progress.md`/`session-log.md`. Just `feature.md` (the tracker contract) + the
   code + the test. A ≤5-line approach note in `feature.md` **only** if the diff
   is not self-evident.
-- **No** multi-agent gauntlet, review-panel, or mutation (light verify).
+- **No** multi-agent gauntlet, review-panel, or mutation (light gates).
 
 ## Code over docs — enforced
 
@@ -55,7 +55,7 @@ at the back gate (a `dae_mergeready` note / lint) — inform, don't block.
 
 - `feature-init` — `size: XS` derives this profile and runs the one-pass lane
   instead of scaffolding the CP2/CP3/CP4 handoffs.
-- the back gate — `verify: light` + the code-over-doc note.
+- the back gate — `verify: human` + the code-over-doc note.
 - `references/choice-points.md` — the projection that *recommends* XS.
 
 ## References

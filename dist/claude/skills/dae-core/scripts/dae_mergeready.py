@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """dae_mergeready.py — is this feature's PR hardened enough to auto-merge?
 
-The deterministic bar behind `gate_profile.verify: auto` (see
+The deterministic bar behind `verify: auto` (see
 `references/gate-profile.md`). Aggregates signals the pipeline already produces —
 plus the plain-prose check (`dae_prose.py`) — and is **fail-closed**: any signal it cannot
 affirmatively confirm green is a blocker → human.
@@ -161,7 +161,7 @@ def gather(feature_dir, final_cp=LAST_CP):
     checks = []
 
     # Eligibility + guardrails (from feature.md)
-    verify = _field(fm, "verify")  # gate_profile.verify (only `verify:` in frontmatter)
+    verify = dae_resolve.gate_profile(feature_dir)["verify"]
     checks.append(("verify:auto set", verify == "auto",
                    "verify=%r" % verify))
     autonomy = dae_resolve.effective_autonomy(

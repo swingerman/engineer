@@ -834,5 +834,61 @@ class TestNoRawAutonomy(unittest.TestCase):
         self.assertEqual(bad, [], "call dae_resolve.effective_autonomy / --autonomy instead")
 
 
+class TestGatePolicy(unittest.TestCase):
+    """gate_profile is read in one place; every script goes through dr.gate_profile."""
+
+    def gp(self, front_matter):
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "feature.md"), "w", encoding="utf-8") as fh:
+                fh.write("---\n%s\n---\n" % front_matter)
+            return dr.gate_profile(d)
+
+    def test_block_and_flow_forms_agree(self):
+        want = {"size": "XS", "front": "auto", "verify": "human", "lane": "express"}
+        self.assertEqual(self.gp("size: XS\ngate_profile:\n  front: auto\n  verify: human\n  lane: express"), want)
+        self.assertEqual(self.gp("size: XS\ngate_profile: {front: auto, verify: human, lane: express}"), want)
+
+    def test_lane_text_inside_another_value_is_not_the_lane(self):
+        self.assertEqual(self.gp("gate_profile: {lane: full, note: lane: express}")["lane"], "full")
+        self.assertEqual(self.gp("gate_profile: {note: lane: express}")["lane"], "full")
+
+    def test_top_level_lane_is_ignored(self):
+        self.assertEqual(self.gp("lane: express")["lane"], "full")
+
+    def test_fails_closed(self):
+        for fm in ("", "gate_profile: [oops", "gate_profile: {lane: expres, verify: yes}", "gate_profile: auto"):
+            got = self.gp(fm)
+            self.assertEqual((got["lane"], got["verify"]), ("full", "human"), fm)
+        with tempfile.TemporaryDirectory() as d:  # no feature.md at all
+            self.assertEqual(dr.gate_profile(d)["lane"], "full")
+
+    def test_legacy_verify_warns_and_reads_human(self):
+        for old in ("light", "standard", "heavy"):
+            prof, problems = dr.gate_profile_check({"gate_profile": {"verify": old}})
+            self.assertEqual(prof["verify"], "human")
+            self.assertEqual([s for s, _ in problems], ["warning"])
+
+    def test_unknown_value_or_key_is_an_error(self):
+        _, problems = dr.gate_profile_check({"gate_profile": {"verify": "paranoid", "tier": "x"}})
+        self.assertEqual([s for s, _ in problems], ["error", "error"])
+
+
+class TestNoRawGateProfile(unittest.TestCase):
+    """No other source file reads gate_profile or lane: use dr.gate_profile."""
+    ALLOWED = {"dae_resolve.py", "dae_ontology.py"}  # reader; validation findings
+
+    def test_only_allowlisted_sources_name_gate_profile_or_lane(self):
+        root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+        bad = []
+        for d, dirs, files in os.walk(root):
+            dirs[:] = [x for x in dirs if x not in ("node_modules", "tests", "__pycache__")]
+            for f in files:
+                if f.endswith((".py", ".ts", ".tsx")) and not f.startswith("test_") and f not in self.ALLOWED:
+                    text = open(os.path.join(d, f), encoding="utf-8").read()
+                    if any(s in text for s in ('"gate_profile"', "'gate_profile'", "gate_profile:", '.get("lane"', ".get('lane'")):
+                        bad.append(os.path.relpath(os.path.join(d, f), root))
+        self.assertEqual(bad, [], "call dae_resolve.gate_profile instead")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

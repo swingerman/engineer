@@ -88,11 +88,6 @@ class TestFrontmatter(unittest.TestCase):
         self.assertEqual(mr._field(self.FM, "autonomy_level"), "high")
         self.assertEqual(mr._field(self.FM, "branch"), "feat/x")
 
-    def test_field_nested_verify(self):
-        # `verify:` only occurs inside gate_profile, so a plain field lookup works
-        self.assertEqual(mr._field(self.FM, "verify"), "auto")
-        self.assertEqual(mr._field(self.FM, "front"), "bundled")
-
     def test_field_missing(self):
         self.assertIsNone(mr._field(self.FM, "validation_method"))
 

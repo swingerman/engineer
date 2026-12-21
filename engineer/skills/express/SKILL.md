@@ -60,7 +60,7 @@ Do the whole thing in one context. **No sub-agents, no inter-phase handoffs.**
    `shipped`) plus any verify-app feature-map row and in-repo session-summary
    entry as the branch's last commit (`ship: <slug>`). Main then shows `done`
    exactly when the PR merges. Open the PR; update the tracker row via the driver
-   (`references/tracker.md`). Back gate is `verify: light` — present it as a
+   (`references/tracker.md`). Back gate is `verify: human` — present it as a
    choice point (`${DAE_CORE}/references/choice-points.md`): recommend
    merge on green gates, dialed by effective autonomy. Honor the external-write gate
    (PR merge is human unless `verify: auto` + `dae_mergeready` green).

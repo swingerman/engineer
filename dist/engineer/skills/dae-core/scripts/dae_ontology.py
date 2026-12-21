@@ -168,6 +168,10 @@ def check_feature(feature_dir):
             "autonomy_level: %r not in %s"
             % (level, sorted(dae_resolve.AUTONOMY_LEVELS))))
 
+    # enumeration — gate_profile fields (retired verify values only warn)
+    for sev, msg in dae_resolve.gate_profile_check(fm)[1]:
+        out.append(finding(sev, "enumeration", name, msg))
+
     # functional — a non-parked feature has exactly one autonomy_level
     if status and status != "parked" and not level:
         out.append(finding(

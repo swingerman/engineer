@@ -161,6 +161,18 @@ def _tokenize(text):
     return out
 
 
+def _flow_map(inner):
+    """`k: v, k: v` -> dict, or None when malformed (a value holding `:`, `{` or `[`),
+    so the caller keeps the text and every reader fails closed on it."""
+    out = {}
+    for part in (inner.split(',') if inner.strip() else []):
+        k, sep, v = part.partition(':')
+        if not sep or not k.strip() or any(c in v for c in ':{}[]'):
+            return None
+        out[k.strip()] = _parse_scalar(v)
+    return out
+
+
 def _parse_scalar(s):
     """A scalar token -> Python value (str/int/float/bool/None/list)."""
     s = s.strip()
@@ -169,6 +181,10 @@ def _parse_scalar(s):
         if not inner:
             return []
         return [_parse_scalar(x) for x in inner.split(',')]
+    if s.startswith('{') and s.endswith('}'):
+        flow = _flow_map(s[1:-1])
+        if flow is not None:
+            return flow
     if len(s) >= 2 and s[0] == s[-1] and s[0] in ('"', "'"):
         return s[1:-1]
     low = s.lower()
@@ -280,6 +296,58 @@ def extract_frontmatter(text):
         if lines[i].strip() == "---":
             return "\n".join(lines[1:i])
     return None
+
+
+# --------------------------------------------------------------------------
+# gate_profile — the one reader (block or flow form; fails closed)
+# --------------------------------------------------------------------------
+
+_SIZES = {"XS", "S", "M", "L", "XL"}
+_GP_ENUMS = {"front": {"auto", "bundled"}, "verify": {"auto", "human"}, "lane": {"full", "express"}}
+_GP_SAFE = {"front": None, "verify": "human", "lane": "full"}  # unreadable -> these
+_LEGACY_VERIFY = {"light", "standard", "heavy"}  # ponytail: drop with the warning one release after 0.49.0
+
+
+def gate_profile_check(fm):
+    """(profile, problems) from a feature.md frontmatter dict. problems: [(severity, message)].
+
+    profile = {size, front, verify, lane}. Absent or invalid fields take the safe value:
+    lane full, verify human, front/size None. A legacy verify (light/standard/heavy) reads
+    as human and warns; any other unknown value or key is an error."""
+    fm = fm if isinstance(fm, dict) else {}
+    problems = []
+    gp = fm.get("gate_profile")
+    if gp is not None and not isinstance(gp, dict):
+        problems.append(("error", "gate_profile: unreadable %r (want {front, verify, lane})" % (gp,)))
+    gp = gp if isinstance(gp, dict) else {}
+    for k in sorted(set(gp) - set(_GP_ENUMS)):
+        problems.append(("error", "gate_profile.%s: unknown key" % k))
+    out = {}
+    for k, allowed in _GP_ENUMS.items():
+        v = gp.get(k)
+        v = str(v).strip().lower() if v is not None else None
+        if k == "verify" and v in _LEGACY_VERIFY:
+            problems.append(("warning", "gate_profile.verify: %r is retired, read as human "
+                             "(migrate: perl -pi -e 's/\\bverify:\\s*(light|standard|heavy)\\b/verify: human/' features/*/feature.md)" % v))
+            v = "human"
+        if v is not None and v not in allowed:
+            problems.append(("error", "gate_profile.%s: %r not in %s" % (k, v, sorted(allowed))))
+        out[k] = v if v in allowed else _GP_SAFE[k]
+    size = str(fm.get("size", "")).strip().upper()
+    out["size"] = size if size in _SIZES else None
+    return out, problems
+
+
+def gate_profile(feature_dir):
+    """{size, front, verify, lane} for a feature dir. THE reader of gate_profile and lane:
+    unreadable input is lane full, verify human."""
+    try:
+        with open(os.path.join(feature_dir, "feature.md"), encoding="utf-8") as fh:
+            block = extract_frontmatter(fh.read())
+        fm = read_manifest(block) if block else {}
+    except (OSError, ManifestError):
+        fm = {}
+    return gate_profile_check(fm)[0]
 
 
 # --------------------------------------------------------------------------

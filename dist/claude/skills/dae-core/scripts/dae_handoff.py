@@ -21,7 +21,6 @@ import subprocess
 import sys
 
 import dae_advise
-import dae_delegable
 import dae_resolve
 
 # Checkpoints 0 (Onboard) and 1.5 (Ready) are human/feature-init gated — they
@@ -436,12 +435,8 @@ def audit(feature_dir):
 
 
 def is_express(feature_dir):
-    """True only when feature.md affirmatively says gate_profile.lane: express (unreadable = full)."""
-    fm = dae_delegable.load_frontmatter(feature_dir)
-    gp = fm.get("gate_profile") if isinstance(fm, dict) else None
-    if isinstance(gp, str):  # the docs' flow form `{front: auto, lane: express}` reaches us as text
-        return re.fullmatch(r"\{[^{}]*\blane:\s*express\s*(,[^{}]*)?\}", gp.strip()) is not None
-    return isinstance(gp, dict) and gp.get("lane") == "express"
+    """True only when feature.md affirmatively says the express lane (unreadable = full)."""
+    return dae_resolve.gate_profile(feature_dir)["lane"] == "express"
 
 
 def _express_gate(feature_dir):
