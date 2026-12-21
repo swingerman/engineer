@@ -145,7 +145,7 @@ async function anchorFor($: $, agentId: string | undefined): Promise<string | un
   const cp = row?.cp ?? target.cp
   return [
     '[engineer re-anchor after compaction]',
-    `Role: ${row?.role ?? 'main session'} · Checkpoint: ${cp !== null ? `CP${cp}` : 'unknown'} · Autonomy: ${target.autonomy_level ?? 'unset'}`,
+    `Role: ${row?.role ?? 'main session'} · Checkpoint: ${cp !== null ? `CP${cp}` : 'unknown'} · Autonomy: ${target.autonomy ?? 'unset'}`,
     `Feature: ${target.dir}`,
     `Latest handoff: ${target.last_handoff ?? 'none yet'}`,
     'Keep this role. Re-read the latest handoff before acting; if the next action is unclear, run /engineer.reorient.',

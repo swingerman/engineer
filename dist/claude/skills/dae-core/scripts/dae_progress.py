@@ -191,7 +191,7 @@ def state(feature_dir):
     fm = dae_delegable.load_frontmatter(feature_dir) or {}
     res = dae_resolve.resolve(feature_dir)
     autonomy = dae_resolve.effective_autonomy(
-        fm, res["manifest"] if res else {},
+        fm, res["manifest"] if res and res["valid"] else None,
         dae_resolve.changed_paths(res["methodology_root"]) if res else None)
     return {
         "breadcrumb": breadcrumb(feature_dir),
@@ -199,7 +199,7 @@ def state(feature_dir):
         "met": header["met"] if header else None,
         "total": header["total"] if header else None,
         "segment": segment,
-        "autonomy_level": autonomy,
+        "autonomy": autonomy,
         "last_handoff": last_path,
         "human_action_needed": str(handoff.get("human_action_needed", "")).lower() in ("yes", "true"),
     }

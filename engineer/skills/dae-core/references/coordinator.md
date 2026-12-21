@@ -42,7 +42,7 @@ comes back as a `DECISION` from the plan node, and the coordinator asks the
 human and continues the node.
 
 Whether anyone actually waits at a boundary is decided by `gate_profile` and
-the effective autonomy (`dae_resolve.effective_autonomy`), exactly as in `${DAE_CORE}/references/gate-profile.md`.
+the effective autonomy (`dae_resolve.py --autonomy <feature_dir>`), exactly as in `${DAE_CORE}/references/gate-profile.md`.
 Under `front: auto` nothing waits at the front boundary; under `verify: auto` a
 green `dae_mergeready.py` replaces the back gate. Record the effective front as
 `front: bundled | auto | per-checkpoint` in the graph, because `dae_graph.py`

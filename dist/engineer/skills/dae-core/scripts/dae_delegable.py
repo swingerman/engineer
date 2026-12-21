@@ -10,7 +10,7 @@ one-time human setup verified by `onboard` — NOT re-checked here. They don't
 vary per feature and would need CLI/UI access this script doesn't assume.
 
 What blocks cloud delegation (any one => local):
-  - autonomy_level: low            ask-first mode; never auto-delegate
+  - effective autonomy low         ask-first mode; never auto-delegate
   - assignee: human | local        explicit pin off cloud in feature.md
   - declared local infra           manifest infra: services a cloud clone
                                     can't reach (emulators, local DBs)
@@ -23,7 +23,7 @@ What blocks cloud delegation (any one => local):
 Usage:
     dae_delegable.py <feature-dir> [START_DIR]
 
-Output: JSON {channel, cloud_blockers, assignee, autonomy_level}. `channel` is
+Output: JSON {channel, cloud_blockers, assignee, autonomy}. `channel` is
 "cloud" when cloud_blockers is empty, else "local". The router prefers cloud
 when channel is cloud and falls back to local otherwise (see
 references/handoff-dispatch.md).
@@ -45,20 +45,21 @@ import dae_resolve
 META_INFRA_KEYS = {"default_teardown"}
 
 
-def evaluate(fm, manifest, mcp_has_stdio, git_state, paths=None):
+def evaluate(fm, manifest, mcp_has_stdio, git_state, paths=None, valid=True):
     """Pure gate logic — the testable core.
 
     fm: feature.md frontmatter dict.
     manifest: manifest dict.
     mcp_has_stdio: bool — repo .mcp.json declares a stdio server.
     git_state: {"remote": bool, "dirty": bool, "pushed": bool}.
+    valid: manifest parsed and validated; if not, autonomy is low.
     paths: changed repo paths (None = unknown; every autonomy cap applies).
 
     Returns (channel, blockers): channel "cloud" iff blockers is empty.
     """
     blockers = []
 
-    if dae_resolve.effective_autonomy(fm, manifest, paths) == "low":
+    if dae_resolve.effective_autonomy(fm, manifest if valid else None, paths) == "low":
         blockers.append("autonomy:low — ask-first mode, never auto-delegate")
 
     assignee = str(fm.get("assignee", "")).lower()
@@ -171,12 +172,14 @@ def main(argv):
     root = resolved["methodology_root"]
 
     paths = dae_resolve.changed_paths(root)
-    channel, blockers = evaluate(fm, manifest, mcp_has_stdio(root), git_state(root), paths)
+    channel, blockers = evaluate(fm, manifest, mcp_has_stdio(root), git_state(root), paths,
+                                 resolved["valid"])
     print(json.dumps({
         "channel": channel,
         "cloud_blockers": blockers,
         "assignee": fm.get("assignee"),
-        "autonomy_level": dae_resolve.effective_autonomy(fm, manifest, paths),
+        "autonomy": dae_resolve.effective_autonomy(
+            fm, manifest if resolved["valid"] else None, paths),
     }, indent=2))
     return 0
 

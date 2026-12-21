@@ -147,7 +147,7 @@ the effective autonomy from `${DAE_CORE}/references/handoff-dispatch.md`:
 `dae_resolve.effective_autonomy(feature_or_fix, manifest, changed_paths)`. It
 applies the path caps, starts a fix record at `manifest.autonomy.default_level`,
 and returns `low` for a missing level or a `critical` / `blocks_user: true` fix.
-Never read the raw `autonomy_level`.
+Agents run `${DAE_CORE}/scripts/dae_resolve.py --autonomy <feature_dir | fix.md>` (prints `{level, reasons}`). Never read the raw `autonomy_level`.
 
 | Effective autonomy | Advisor behaviour |
 |---|---|

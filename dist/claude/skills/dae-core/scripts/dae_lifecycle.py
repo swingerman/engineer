@@ -27,7 +27,7 @@ from dae_progress import CHECKPOINTS
 # Gates are the gate profile's two human stops (references/gate-profile.md):
 # front after CP4, back at CP7. A board holds work at every unmet gate, so a
 # gate at CP1.5 or CP2 would park a bundled feature the skills carry straight
-# through. `autonomy_level: low` still stops per-checkpoint — the skills do
+# through. effective autonomy `low` still stops per-checkpoint — the skills do
 # that themselves, not the board. Keyed by the checkpoint numbers in
 # dae_progress.CHECKPOINTS so a renamed stage cannot silently lose its brief.
 #

@@ -131,7 +131,7 @@ def gather(feature_dir, final_cp=LAST_CP):
                    "verify=%r" % verify))
     autonomy = dae_resolve.effective_autonomy(
         dae_resolve.read_manifest(fm) if fm else {},
-        result["manifest"] if result else {},
+        result["manifest"] if result and result["valid"] else None,
         dae_resolve.changed_paths(root))
     checks.append(("autonomy not low", autonomy != "low",
                    "effective autonomy=%r" % autonomy))

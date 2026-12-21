@@ -12,6 +12,7 @@ inline `[...]` lists, `#` comments, and quoted/typed scalars.
 
 Usage:
     dae_resolve.py [--validate-only] [START_DIR]
+    dae_resolve.py --autonomy <feature_dir | fix.md>   {level, reasons} — the only way to read autonomy
 
 Output (JSON on stdout):
     {
@@ -619,39 +620,69 @@ _RANK = {"low": 0, "medium": 1, "high": 2}
 
 
 def changed_paths(root):
-    """Repo-relative paths changed vs the base branch; None if git can't say."""
+    """Repo-relative paths changed vs the base branch (renames list both sides,
+    untracked files included); None if git can't say."""
     def git(*a):
         p = subprocess.run(["git", "-C", root, *a], capture_output=True, text=True)
-        return p.stdout.strip() if p.returncode == 0 else None
-    base = git("rev-parse", "--abbrev-ref", "origin/HEAD") or "origin/main"
-    names = git("diff", "--name-only", "--merge-base", base)
-    return None if names is None else names.splitlines()
+        return p.stdout if p.returncode == 0 else None
+    base = (git("rev-parse", "--abbrev-ref", "origin/HEAD") or "").strip() or "origin/main"
+    diff = git("diff", "--name-only", "-z", "--no-renames", "--merge-base", base)
+    new = git("ls-files", "--others", "--exclude-standard", "-z")
+    if diff is None or new is None:
+        return None
+    return [n for n in (diff + new).split("\0") if n]
+
+
+def _truthy(v):
+    """Fail closed: only an explicit false-ish value is False; junk is True."""
+    if v is None or isinstance(v, bool):
+        return bool(v)
+    return str(v).strip().lower() not in ("", "false", "no", "n", "0", "none", "null")
+
+
+def autonomy_decision(rec, manifest, paths=None):
+    """(level, reasons) — see effective_autonomy."""
+    if manifest is None:
+        return "low", ["no valid manifest"]
+    reasons = []
+    level = rec.get("autonomy_level")
+    if level is None and ("severity" in rec or "blocks_user" in rec):
+        level = (manifest.get("autonomy") or {}).get("default_level")
+        reasons.append("fix record: manifest default_level")
+    level = str(level).strip().lower() if level is not None else ""
+    if level not in _RANK:
+        level = "low"
+        reasons.append("missing or invalid level")
+    if str(rec.get("severity")).strip().lower() == "critical":
+        return "low", reasons + ["critical fix"]
+    if _truthy(rec.get("blocks_user")):
+        return "low", reasons + ["blocks_user fix"]
+    if not paths:
+        paths = None
+        reasons.append("changed paths unknown or empty: every cap applies")
+    for ov in (manifest.get("autonomy") or {}).get("path_overrides") or []:
+        cap = ov.get("max_level") if isinstance(ov, dict) else None
+        if cap not in _RANK:
+            continue
+        globs = ov.get("paths") or []
+        if paths is None or any(fnmatch.fnmatch(p, g) for p in paths for g in globs):
+            if _RANK[cap] < _RANK[level]:
+                level = cap
+                reasons.append("capped by path_override %s" % ", ".join(globs))
+    return level, reasons
 
 
 def effective_autonomy(rec, manifest, paths=None):
     """low|medium|high for a feature frontmatter or fix record.
 
     Level: the record's `autonomy_level`; a fix record has none, so the
-    manifest's `default_level`. Missing or invalid → low. Capped by each
-    `path_overrides` entry whose globs match a changed path; paths=None
-    (unknown) applies every cap. A critical or blocks_user fix is low.
+    manifest's `default_level`. Missing or invalid → low; so is a manifest of
+    None (absent or failed to parse). Capped by each `path_overrides` entry
+    whose globs match a changed path. Fail closed: paths None, or an empty
+    diff (nothing changed yet), applies every cap. A critical or blocks_user
+    fix is low; unparseable blocks_user counts as true.
     """
-    level = rec.get("autonomy_level")
-    if level is None and ("severity" in rec or "blocks_user" in rec):
-        level = ((manifest or {}).get("autonomy") or {}).get("default_level")
-    level = str(level).lower() if level is not None else ""
-    if level not in _RANK:
-        level = "low"
-    if str(rec.get("severity")).lower() == "critical" or rec.get("blocks_user") is True:
-        return "low"
-    for ov in ((manifest or {}).get("autonomy") or {}).get("path_overrides") or []:
-        cap = ov.get("max_level") if isinstance(ov, dict) else None
-        if cap not in _RANK:
-            continue
-        globs = ov.get("paths") or []
-        if paths is None or any(fnmatch.fnmatch(p, g) for p in paths for g in globs):
-            level = min(level, cap, key=_RANK.get)
-    return level
+    return autonomy_decision(rec, manifest, paths)[0]
 
 
 # --------------------------------------------------------------------------
@@ -684,14 +715,39 @@ def resolve(start_dir):
     }
 
 
+def _autonomy_cli(target):
+    """Print {level, reasons} for a feature dir (feature.md) or a fix .md."""
+    is_fix = os.path.isfile(target)
+    path = target if is_fix else os.path.join(target, "feature.md")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            block = extract_frontmatter(fh.read())
+        rec = read_manifest(block) if block else {}
+    except (OSError, ManifestError):
+        rec = {}
+    if is_fix:
+        rec.setdefault("severity", None)
+    res = resolve(os.path.dirname(os.path.abspath(path)))
+    ok = bool(res and res["valid"])
+    level, reasons = autonomy_decision(
+        rec, res["manifest"] if ok else None,
+        changed_paths(res["methodology_root"]) if ok else None)
+    json.dump({"level": level, "reasons": reasons}, sys.stdout)
+    sys.stdout.write("\n")
+    return 0
+
+
 def main(argv):
     args = [a for a in argv[1:]]
+    if args[:1] == ["--autonomy"] and len(args) == 2:
+        return _autonomy_cli(args[1])
     validate_only = False
     if "--validate-only" in args:
         validate_only = True
         args.remove("--validate-only")
     if len(args) > 1:
-        sys.stderr.write("usage: dae_resolve.py [--validate-only] [START_DIR]\n")
+        sys.stderr.write("usage: dae_resolve.py [--validate-only] [START_DIR]\n"
+                         "       dae_resolve.py --autonomy <feature_dir | fix.md>\n")
         return 3
     start_dir = args[0] if args else os.getcwd()
 

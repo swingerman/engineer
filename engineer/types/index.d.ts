@@ -7,7 +7,7 @@ export type EngineerFeature = {
   met: number | null
   total: number | null
   segment: string | null
-  autonomy_level: string | null
+  autonomy: string | null
   last_handoff: string | null
   human_action_needed: boolean
 }

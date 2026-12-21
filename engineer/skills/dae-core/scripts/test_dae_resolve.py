@@ -756,23 +756,82 @@ class TestEffectiveAutonomy(unittest.TestCase):
     def test_fix_starts_at_manifest_default(self):
         self.assertEqual(self.ea({"severity": "low", "blocks_user": False}), "medium")
 
+    def test_blocks_user_fails_closed(self):
+        for v in ("true", "True", "yes", "1", "maybe", True):
+            self.assertEqual(self.ea({"severity": "low", "blocks_user": v}), "low", v)
+        for v in ("false", "no", "0", False, None):
+            self.assertEqual(self.ea({"severity": "low", "blocks_user": v}), "medium", v)
+
+    def test_severity_casing(self):
+        self.assertEqual(self.ea({"severity": " Critical "}), "low")
+
+    def test_empty_diff_applies_every_cap(self):
+        rec = {"autonomy_level": "high"}
+        self.assertEqual(self.ea(rec, []), "low")
+        self.assertIn("every cap applies", dr.autonomy_decision(rec, self.M, [])[1][0])
+
+    def test_reasons(self):
+        lvl, why = dr.autonomy_decision({"autonomy_level": "high"}, self.M, ["src/payments/x.py"])
+        self.assertEqual((lvl, why), ("low", ["capped by path_override src/payments/**"]))
+        self.assertEqual(dr.autonomy_decision({}, self.M, ["a"])[1], ["missing or invalid level"])
+
+    def test_no_valid_manifest_is_low(self):
+        self.assertEqual(dr.effective_autonomy({"autonomy_level": "high"}, None, ["a"]), "low")
+
+    def _repo(self, d):
+        import subprocess
+        g = lambda *a: subprocess.run(["git", "-C", d, *a], check=True, capture_output=True)
+        g("init", "-q"); g("config", "user.email", "a@b"); g("config", "user.name", "a")
+        os.makedirs(d + "/.engineer"); os.makedirs(d + "/f"); os.makedirs(d + "/src/payments")
+        open(d + "/.engineer/manifest.yml", "w").write("methodology_version: 1\nroadmap:\n  type: local\ntracker:\n  type: local\nautonomy:\n  default_level: high\n")
+        open(d + "/f/feature.md", "w").write("---\nautonomy_level: high\n---\n")
+        open(d + "/fix.md", "w").write("---\nseverity: critical\n---\n")
+        open(d + "/src/payments/x.py", "w").write("x = 1\n" * 20)
+        g("add", "."); g("commit", "-qm", "i"); g("branch", "-M", "main")
+        g("update-ref", "refs/remotes/origin/main", "HEAD")
+        return g
+
+    def test_changed_paths_lists_rename_sides_and_untracked(self):
+        with tempfile.TemporaryDirectory() as d:
+            g = self._repo(d)
+            os.rename(d + "/src/payments/x.py", d + "/y.py")
+            open(d + "/\u00e9.py", "w").write("")
+            g("add", "-A", "y.py", "src")
+            self.assertEqual(sorted(dr.changed_paths(d)),
+                             sorted(["src/payments/x.py", "y.py", "\u00e9.py"]))
+
+    def test_cli(self):
+        import json, subprocess, sys
+        with tempfile.TemporaryDirectory() as d:
+            self._repo(d)
+            open(d + "/new.py", "w").write("")
+            run = lambda t: json.loads(subprocess.run(
+                [sys.executable, dr.__file__, "--autonomy", t], capture_output=True, text=True).stdout)
+            self.assertEqual(run(d + "/f")["level"], "high")
+            self.assertEqual(run(d + "/fix.md"), {"level": "low", "reasons": ["fix record: manifest default_level", "critical fix"]})
+
     def test_critical_or_blocking_fix_is_low(self):
         self.assertEqual(self.ea({"severity": "critical"}), "low")
         self.assertEqual(self.ea({"severity": "low", "blocks_user": True}), "low")
 
 
 class TestNoRawAutonomy(unittest.TestCase):
-    """Every gate goes through effective_autonomy: no other script reads the raw field."""
-    # ontology validates the enum; tracker_local lists frontmatter keys to sync.
-    ALLOWED = {"dae_resolve.py", "dae_ontology.py", "dae_tracker_local.py"}
+    """Every gate goes through effective_autonomy: no other source file names the raw field."""
+    # resolve is the one reader; ontology validates the enum; tracker_local lists
+    # frontmatter keys to sync; register.tsx only displays.
+    ALLOWED = {"dae_resolve.py", "dae_ontology.py", "dae_tracker_local.py", "register.tsx"}
 
-    def test_scripts_do_not_read_raw_autonomy_level(self):
-        d = os.path.dirname(os.path.abspath(__file__))
-        bad = [f for f in sorted(os.listdir(d))
-               if f.startswith("dae_") and f.endswith(".py") and f not in self.ALLOWED
-               and re.search(r"""["']autonomy_level["'](?!\s*:)""",
-                             open(os.path.join(d, f), encoding="utf-8").read())]
-        self.assertEqual(bad, [], "read effective_autonomy(), not the raw field")
+    def test_only_allowlisted_sources_name_autonomy_level(self):
+        root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+        bad = []
+        for d, dirs, files in os.walk(root):
+            dirs[:] = [x for x in dirs if x not in ("node_modules", "tests", "__pycache__")]
+            for f in files:
+                if (f.endswith((".py", ".ts", ".tsx")) and not f.startswith("test_")
+                        and f not in self.ALLOWED
+                        and "autonomy_level" in open(os.path.join(d, f), encoding="utf-8").read()):
+                    bad.append(os.path.relpath(os.path.join(d, f), root))
+        self.assertEqual(bad, [], "call dae_resolve.effective_autonomy / --autonomy instead")
 
 
 if __name__ == "__main__":
