@@ -164,9 +164,13 @@ Never mutate test files, spec files, or generated pipeline code.
 
 ### Step 3: Run Mutations
 
-On the custom-tool path, run `dae_mutmap.py select` first and mutate only the
-functions it returns — or all of them when it returns `ALL`. On the framework
-path, the incremental flag handles this. Then execute and collect results:
+Run `dae_mutbudget.py scope <root> <changed functions>` first: it prints `ALL` only
+under `mutation.scope: all`, else the ids to mutate. Mutate nothing outside that scope.
+On the custom-tool path, run `dae_mutmap.py select <manifest> <hashes-feed> --only <ids>`
+(never bare `select`, which returns `ALL` without a manifest). On the framework path,
+pass the scope to the tool and use its incremental flag. Before executing, call
+`dae_mutbudget.py run <root> <feature-dir>/mutation-budget.json <mutant count>`; exit 4 = over
+`mutation.max_mutants`: stop and report the survivors. Then execute and collect results:
 
 - Total mutants generated
 - Mutants killed (tests caught the bug)
@@ -192,12 +196,16 @@ name where the expected value comes from. Terms:
 
 ### Step 5: Kill Surviving Mutants
 
+Call `dae_mutbudget.py round <root> <feature-dir>/mutation-budget.json` first; exit 4 = `mutation.max_kill_rounds`
+spent: stop and report the survivors. Write tests for all survivors, then re-run
+mutation once (through `run` again), not per test.
+
 For each real survivor:
 
 1. Write a new unit test that specifically targets the unguarded behavior
 2. Run the test to confirm it fails against the mutant
 3. Run the full test suite to confirm it passes against the original code
-4. Re-run mutation testing to confirm the kill
+4. After all tests are written, re-run mutation once to confirm the kills
 
 ### Step 6: Report
 

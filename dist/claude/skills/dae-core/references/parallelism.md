@@ -123,7 +123,7 @@ stays sequential when this feature's N is small:
 |---|---|---|---|---|
 | onboard — discover features | modules × discovery angles | Diamond (multi-modal sweep → dedup) | 3 | economy |
 | refine — review changed code | files × dimensions | Diamond → Star (adversarial charter-verify) | 3 | inherit |
-| harden (feature + fix mode) — mutation | surviving mutants | Loop (loop-until-score; cap = `max_kill_rounds`; re-runs economy, test writing inherit) | 3 | inherit |
+| harden (feature + fix mode) — mutation | surviving mutants | Loop (loop-until-score; cap = `max_kill_rounds`; mutation runs economy, kill-test writing inherit) | 3 | economy / inherit |
 | harden — introversion confirm | flagged vacuous tests | Fan-out → Star | 2/3 | economy |
 | harden — formal checks | selected TLA+/Lean targets | Diamond, plain subagents (not fork-safe) | 3 | frontier |
 | consistency-check `--project` | features | Fan-out (judgment checks) | 3 | economy |

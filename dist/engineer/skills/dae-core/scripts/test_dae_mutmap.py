@@ -20,6 +20,15 @@ FN = {"code_hash": "c1", "tests_hash": "t1", "last_mutated": "2026-05-01",
       "mutants_total": 5, "mutants_killed": 5, "survivors": []}
 
 
+class OnlyTests(unittest.TestCase):
+    def test_only_never_returns_all(self):
+        feed = _feed({"a": {"code_hash": "1", "tests_hash": "1"},
+                      "b": {"code_hash": "1", "tests_hash": "1"}})
+        for m in (None, _manifest({}, rules_hash="other")):
+            self.assertEqual(dae_mutmap.select(m, feed, only={"a"}), ["a"])
+        self.assertEqual(dae_mutmap.select(None, feed, only=set()), [])
+
+
 class SelectTests(unittest.TestCase):
     def test_selects_new_function(self):
         manifest = _manifest({})

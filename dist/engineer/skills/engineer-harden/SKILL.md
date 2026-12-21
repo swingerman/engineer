@@ -60,12 +60,13 @@ create one TodoWrite todo per step. See
    `manifest.introversion.backend` when set. Any non-`ok` status is advisory.
    Dispatch an agent to confirm each finding. For each confirmed vacuous test,
    write a real assertion and re-run. Record `harden_results.introversion`.
-4. **Mutation** (if selected). Delete `.engineer/mutation-budget.json`. Get the scope from
+4. **Mutation** (if selected). Delete `<feature-dir>/mutation-budget.json` (the ledger; `<feature-dir>` is the fix dir in fix mode). Get the scope from
    `dae_mutbudget.py scope <root> <changed functions from the diff>` (`ALL` only when
    `mutation.scope: all`). Run `engineer-atdd-mutate` on exactly that scope, then
    `engineer:kill-mutants` on the survivors. Both call `dae_mutbudget.py` (exit 4 = over
-   budget: stop, report the survivors, do not continue). The mechanical mutation runs use
-   the economy model class; only writing tests stays on inherit. The tool is the `tool` that
+   budget: stop, report the survivors, do not continue) with that ledger path. Dispatch the
+   mutation runs and re-runs at `model_class: economy`; only the agent writing kill tests
+   stays on inherit. Record the ledger path as `harden_results.mutation_budget`. The tool is the `tool` that
    `dae_mutool.py resolve <root>` prints; record it as `harden_results.mutation_tool`. If a test was flagged in Step 3 **and**
    carries a surviving mutant, it is almost certainly vacuous. Record
    `harden_results.mutation_score`.
@@ -134,6 +135,7 @@ harden_results:
   advisor: {decided_by: advisor, rows: [{tool, verdict, target, why, invariant, selected}]}
   introversion: {status, flagged, confirmed_vacuous, fixed}
   mutation_tool: stryker        # from dae_mutool.py resolve
+  mutation_budget: features/<slug>/mutation-budget.json   # ledger written by dae_mutbudget.py
   mutation_score: 87            # percent, 0–100; or {skipped: "config-only change"}
   formal:
     - {tool: tlaplus, target: "ResidentialProxyHttpClient::get", invariant: "attempt ≤ 3; every path exits",

@@ -1,4 +1,5 @@
 """Tests for dae_mutbudget.py."""
+import json
 import os
 import tempfile
 import unittest
@@ -28,6 +29,20 @@ class BudgetTests(unittest.TestCase):
         self.assertEqual(mb._gate(root, st, "mutants", 6), 0)
         self.assertEqual(mb._gate(root, st, "mutants", 5), 4)
         self.assertEqual(mb._gate(root, st, "mutants", 4), 0)
+
+    def test_ledger_records_usage_and_limits(self):
+        root = _root("  max_mutants: 10\n")
+        st = os.path.join(root, "s.json")
+        mb._gate(root, st, "mutants", 3)
+        mb._gate(root, st, "rounds", 1)
+        led = json.load(open(st))
+        self.assertEqual((led["mutants_used"], led["rounds_used"], led["limits"]["max_mutants"]),
+                         (3, 1, 10))
+
+    def test_non_int_limit_exits_2(self):
+        for key in ("max_mutants", "max_kill_rounds"):
+            root = _root("  %s: lots\n" % key)
+            self.assertEqual(mb._gate(root, os.path.join(root, "s.json"), "mutants", 1), 2)
 
     def test_kill_rounds_cap(self):
         root = _root("  max_kill_rounds: 2\n")

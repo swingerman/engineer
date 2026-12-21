@@ -9,6 +9,7 @@ mutation tool supplies function extraction, hashing, and execution.
 
 Usage:
   dae_mutmap.py select <manifest> <hashes-feed>         function IDs to mutate
+  dae_mutmap.py select <manifest> <hashes-feed> --only <id>...  restrict to scope ids
   dae_mutmap.py select --full <manifest> <hashes-feed>  force ALL (cold rebuild)
   dae_mutmap.py update <manifest> <hashes-feed> <results-feed>  rewrite manifest
 
@@ -29,14 +30,23 @@ def _read_json(path):
         return None
 
 
-def select(manifest, hashes_feed, full=False):
+def select(manifest, hashes_feed, full=False, only=None):
     """Return the list of function IDs to mutate, or the string "ALL".
 
     manifest     - the parsed mutation-manifest.json, or None if absent
     hashes_feed  - {"rules_hash": str,
                     "functions": {id: {"code_hash": .., "tests_hash": ..}}}
     full         - True forces ALL (cold rebuild)
+    only         - the ids from `dae_mutbudget.py scope`; never ALL, and a missing
+                   manifest just means nothing is cached
     """
+    if only is not None:
+        hashes_feed = {**hashes_feed, "functions": {
+            k: v for k, v in hashes_feed.get("functions", {}).items() if k in only}}
+        if (manifest is None or full
+                or manifest.get("manifest_version") != MANIFEST_VERSION
+                or manifest.get("rules_hash") != hashes_feed.get("rules_hash")):
+            return sorted(hashes_feed["functions"])
     if full or manifest is None:
         return "ALL"
     if manifest.get("manifest_version") != MANIFEST_VERSION:
@@ -135,13 +145,17 @@ def main(argv):
         print(__doc__)
         return 0
     mode, rest = argv[0], argv[1:]
+    only = None
+    if "--only" in rest:
+        i = rest.index("--only")
+        only, rest = set(rest[i + 1:]), rest[:i]
     full = "--full" in rest
     rest = [a for a in rest if a != "--full"]
     if mode == "select":
         if len(rest) < 2:
             print("usage: dae_mutmap.py select [--full] <manifest> <hashes-feed>")
             return 2
-        result = select(_read_json(rest[0]), _read_json(rest[1]) or {}, full=full)
+        result = select(_read_json(rest[0]), _read_json(rest[1]) or {}, full=full, only=only)
         if result == "ALL":
             print("ALL")
         else:

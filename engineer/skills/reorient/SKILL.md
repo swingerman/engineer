@@ -59,7 +59,7 @@ Read, read-only, in this order:
    at Step 0.
 3. **Non-negotiables** — verification independence and charter-mandated
    mutation: steps that must not be skipped regardless of cost. The cost of a
-   step is never a reason to skip it.
+   step is never a reason to skip it. Mutation runs are gated by `${DAE_CORE}/scripts/dae_mutbudget.py` (scope, mutants, kill rounds); never run them around it.
 4. **Current task + next action** — the `progress.md` CURRENT header.
 5. **Feature contract** — `feature.md` outcome + scope. Counters goal drift.
 

@@ -18,7 +18,7 @@ parallelism substrate (1/2/3). Two axes, two words.)
 
 | Class | Means | Use for |
 |---|---|---|
-| **`economy`** | the cheapest tier that reliably executes a deterministic rubric | `engineer:spec-guardian`, `engineer:pipeline-builder`, `Explore`/search fan-outs, `consistency-check --project` per-feature fan-out, `progress-log`, `arch-check`, `post-merge`, any step whose real work is running a `dae_*` script and reporting its output |
+| **`economy`** | the cheapest tier that reliably executes a deterministic rubric | `engineer:spec-guardian`, `engineer:pipeline-builder`, `Explore`/search fan-outs, `consistency-check --project` per-feature fan-out, the CP8 mutation run and re-run (`dae_mutbudget.py`-gated), `progress-log`, `arch-check`, `post-merge`, any step whose real work is running a `dae_*` script and reporting its output |
 | **`inherit`** *(default)* | whatever the session is already running | `discover-acs`, `plan`, CP5 implement, `refine`, `fix`, `discuss`, the review **advocate**. The pipeline proper — where judgment lives and the tokens are earned. Do not economize here. |
 | **`frontier`** | the highest-capability tier available, whatever it currently is | Bounded one-shot judgment: the review **adviser** at CP2/CP4, a CP7 independent verdict. Only economical when the read set is *listed in the brief* and the agent returns a verdict rather than iterating. |
 | **`diverse`** | a model from a **different family** than the one doing the work | A second opinion that doesn't share the worker's blind spots: the review **advocate** at CP2/CP4 and a **second CP7 verifier** — only when `scripts/dae_diverse.py` says so (L/XL or charter-flagged; never XS/S or express). See `review-panel.md`. |
