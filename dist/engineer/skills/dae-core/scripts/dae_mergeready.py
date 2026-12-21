@@ -161,7 +161,7 @@ def gather(feature_dir, final_cp=LAST_CP):
     checks = []
 
     # Eligibility + guardrails (from feature.md)
-    verify = dae_resolve.gate_profile(feature_dir)["verify"]
+    verify = dae_resolve.gate_profile(feature_dir).verify
     checks.append(("verify:auto set", verify == "auto",
                    "verify=%r" % verify))
     autonomy = dae_resolve.effective_autonomy(

@@ -844,7 +844,7 @@ class TestGatePolicy(unittest.TestCase):
             return dr.gate_profile(d)
 
     def test_block_and_flow_forms_agree(self):
-        want = {"size": "XS", "front": "auto", "verify": "human", "lane": "express"}
+        want = {"size": "XS", "front": "auto", "verify": "human", "lane": "express", "warnings": []}
         self.assertEqual(self.gp("size: XS\ngate_profile:\n  front: auto\n  verify: human\n  lane: express"), want)
         self.assertEqual(self.gp("size: XS\ngate_profile: {front: auto, verify: human, lane: express}"), want)
 
@@ -862,6 +862,28 @@ class TestGatePolicy(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:  # no feature.md at all
             self.assertEqual(dr.gate_profile(d)["lane"], "full")
 
+    def test_non_utf8_feature_md_fails_closed(self):
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "feature.md"), "wb") as fh:
+                fh.write(b"\xff\xfe\x00")
+            got = dr.gate_profile(d)
+            self.assertEqual((got.lane, got.verify), ("full", "human"))
+
+    def test_gate_profile_returns_the_legacy_warning(self):
+        got = self.gp("gate_profile: {front: auto, verify: heavy}")
+        self.assertEqual(got.verify, "human")
+        self.assertEqual(len(got.warnings), 1)
+
+    def test_migrate_verify_touches_frontmatter_only(self):
+        body = "---\ngate_profile:\n  verify: light\n---\nOld docs said verify: light here.\n"
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "feature.md")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(body)
+            self.assertTrue(dr.migrate_verify(d))
+            self.assertEqual(open(path, encoding="utf-8").read(), body.replace("verify: light\n---", "verify: human\n---"))
+            self.assertFalse(dr.migrate_verify(d))
+
     def test_legacy_verify_warns_and_reads_human(self):
         for old in ("light", "standard", "heavy"):
             prof, problems = dr.gate_profile_check({"gate_profile": {"verify": old}})
@@ -874,20 +896,32 @@ class TestGatePolicy(unittest.TestCase):
 
 
 class TestNoRawGateProfile(unittest.TestCase):
-    """No other source file reads gate_profile or lane: use dr.gate_profile."""
+    """No other source file reads the gate_profile or lane field: call dae_resolve.gate_profile."""
     ALLOWED = {"dae_resolve.py", "dae_ontology.py"}  # reader; validation findings
+    RAW = ('"gate_profile"', "'gate_profile'", "gate_profile:", '"lane"', "'lane'")
 
-    def test_only_allowlisted_sources_name_gate_profile_or_lane(self):
-        root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+    def offenders(self, root):
         bad = []
         for d, dirs, files in os.walk(root):
             dirs[:] = [x for x in dirs if x not in ("node_modules", "tests", "__pycache__")]
             for f in files:
                 if f.endswith((".py", ".ts", ".tsx")) and not f.startswith("test_") and f not in self.ALLOWED:
                     text = open(os.path.join(d, f), encoding="utf-8").read()
-                    if any(s in text for s in ('"gate_profile"', "'gate_profile'", "gate_profile:", '.get("lane"', ".get('lane'")):
+                    if any(s in text for s in self.RAW):
                         bad.append(os.path.relpath(os.path.join(d, f), root))
-        self.assertEqual(bad, [], "call dae_resolve.gate_profile instead")
+        return bad
+
+    def test_only_allowlisted_sources_name_gate_profile_or_lane(self):
+        root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+        self.assertEqual(self.offenders(root), [], "call dae_resolve.gate_profile instead")
+
+    def test_every_raw_read_form_is_caught(self):
+        for src in ('fm["lane"]', "fm['lane']", 'fm["gate_profile"]["lane"]', 'fm.get("lane")',
+                    'fm.get("gate_profile")', "gate_profile: {lane: express}"):
+            with tempfile.TemporaryDirectory() as d:
+                with open(os.path.join(d, "rogue.py"), "w", encoding="utf-8") as fh:
+                    fh.write("x = %s\n" % src)
+                self.assertEqual(self.offenders(d), ["rogue.py"], src)
 
 
 if __name__ == "__main__":

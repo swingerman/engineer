@@ -308,6 +308,11 @@ _GP_SAFE = {"front": None, "verify": "human", "lane": "full"}  # unreadable -> t
 _LEGACY_VERIFY = {"light", "standard", "heavy"}  # ponytail: drop with the warning one release after 0.49.0
 
 
+class _Profile(dict):
+    """The profile dict, also readable as attributes, so callers never spell a field as a quoted key."""
+    __getattr__ = dict.__getitem__
+
+
 def gate_profile_check(fm):
     """(profile, problems) from a feature.md frontmatter dict. problems: [(severity, message)].
 
@@ -322,13 +327,13 @@ def gate_profile_check(fm):
     gp = gp if isinstance(gp, dict) else {}
     for k in sorted(set(gp) - set(_GP_ENUMS)):
         problems.append(("error", "gate_profile.%s: unknown key" % k))
-    out = {}
+    out = _Profile()
     for k, allowed in _GP_ENUMS.items():
         v = gp.get(k)
         v = str(v).strip().lower() if v is not None else None
         if k == "verify" and v in _LEGACY_VERIFY:
             problems.append(("warning", "gate_profile.verify: %r is retired, read as human "
-                             "(migrate: perl -pi -e 's/\\bverify:\\s*(light|standard|heavy)\\b/verify: human/' features/*/feature.md)" % v))
+                             "(migrate: dae_resolve.py --migrate-verify features/*/)" % v))
             v = "human"
         if v is not None and v not in allowed:
             problems.append(("error", "gate_profile.%s: %r not in %s" % (k, v, sorted(allowed))))
@@ -339,15 +344,38 @@ def gate_profile_check(fm):
 
 
 def gate_profile(feature_dir):
-    """{size, front, verify, lane} for a feature dir. THE reader of gate_profile and lane:
-    unreadable input is lane full, verify human."""
+    """{size, front, verify, lane, warnings} for a feature dir. THE reader of gate_profile and
+    lane: ANY read or parse error (UnicodeDecodeError is a ValueError) is lane full, verify human."""
     try:
         with open(os.path.join(feature_dir, "feature.md"), encoding="utf-8") as fh:
             block = extract_frontmatter(fh.read())
         fm = read_manifest(block) if block else {}
-    except (OSError, ManifestError):
+    except (OSError, ValueError, ManifestError):
         fm = {}
-    return gate_profile_check(fm)[0]
+    prof, problems = gate_profile_check(fm)
+    prof["warnings"] = [m for s, m in problems if s == "warning"]
+    return prof
+
+
+_LEGACY_VERIFY_RE = re.compile(r"\bverify:\s*[\"']?(?:%s)[\"']?" % "|".join(sorted(_LEGACY_VERIFY)))
+
+
+def migrate_verify(feature_dir):
+    """Rewrite a retired verify value to human in feature.md's frontmatter only (never body
+    prose). True if the file changed. Uses the gate_profile parser to decide, so only a
+    value the reader warns about is touched."""
+    if not gate_profile(feature_dir)["warnings"]:
+        return False
+    path = os.path.join(feature_dir, "feature.md")
+    with open(path, encoding="utf-8", newline="") as fh:
+        lines = fh.read().splitlines(keepends=True)
+    end = next((i for i in range(1, len(lines)) if lines[i].strip() == "---"), 0)
+    new = [lines[0]] + [_LEGACY_VERIFY_RE.sub("verify: human", l) for l in lines[1:end]] + lines[end:]
+    if new == lines:
+        return False
+    with open(path, "w", encoding="utf-8", newline="") as fh:
+        fh.write("".join(new))
+    return True
 
 
 # --------------------------------------------------------------------------
@@ -812,13 +840,19 @@ def main(argv):
     args = [a for a in argv[1:]]
     if args[:1] == ["--autonomy"] and len(args) == 2:
         return _autonomy_cli(args[1])
+    if args[:1] == ["--migrate-verify"] and len(args) > 1:
+        for d in args[1:]:
+            if migrate_verify(d):
+                print("migrated " + d)
+        return 0
     validate_only = False
     if "--validate-only" in args:
         validate_only = True
         args.remove("--validate-only")
     if len(args) > 1:
         sys.stderr.write("usage: dae_resolve.py [--validate-only] [START_DIR]\n"
-                         "       dae_resolve.py --autonomy <feature_dir | fix.md>\n")
+                         "       dae_resolve.py --autonomy <feature_dir | fix.md>\n"
+                         "       dae_resolve.py --migrate-verify <feature_dir>...\n")
         return 3
     start_dir = args[0] if args else os.getcwd()
 

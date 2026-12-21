@@ -42,15 +42,15 @@ Two dials, carried on `feature.md` as `gate_profile: { front, verify }`:
   human.** See "verify: auto" below; it is never a size default.
 
 The profile is read in one place, `dae_resolve.gate_profile(feature_dir)` →
-`{size, front, verify, lane}` (`lane`: `full` · `express`). It accepts block or
+`{size, front, verify, lane, warnings}` (`lane`: `full` · `express`). It accepts block or
 flow YAML and fails closed: unreadable input is lane `full`, verify `human`.
 `dae_ontology` errors on an unknown value or key.
 
 **Migrating:** `light`, `standard` and `heavy` were retired (nothing read them).
-They read as `human` with an ontology warning for one release. Rewrite a project once:
+They read as `human` with an ontology warning for one release. Rewrite a project once (frontmatter only; body prose is left alone):
 
 ```
-perl -pi -e 's/\bverify:\s*(light|standard|heavy)\b/verify: human/' features/*/feature.md
+python3 ${DAE_CORE}/scripts/dae_resolve.py --migrate-verify features/*/
 ```
 
 ## Size sets the default

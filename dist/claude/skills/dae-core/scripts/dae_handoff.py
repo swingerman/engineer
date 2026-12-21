@@ -436,7 +436,7 @@ def audit(feature_dir):
 
 def is_express(feature_dir):
     """True only when feature.md affirmatively says the express lane (unreadable = full)."""
-    return dae_resolve.gate_profile(feature_dir)["lane"] == "express"
+    return dae_resolve.gate_profile(feature_dir).lane == "express"
 
 
 def _express_gate(feature_dir):

@@ -30,8 +30,8 @@ def charter_flagged(fm):
 def evaluate(fm):
     """Pure gate. fm: feature.md frontmatter dict → (bool, reason)."""
     gp = dae_resolve.gate_profile_check(fm)[0]
-    size = gp["size"] or ""
-    if gp["lane"] == "express":
+    size = gp.size or ""
+    if gp.lane == "express":
         return False, "express lane — never diverse"
     if size in ("XS", "S"):
         return False, "size %s — never diverse" % size
