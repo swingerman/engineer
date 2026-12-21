@@ -29,7 +29,9 @@ Analyze surviving mutants and write tests to kill them.
    b. Run the new test against the original code — it must **pass**
    c. Verify the test would **fail** against the mutant (conceptual verification)
 
-5. After writing all new tests, re-run mutation testing (`/engineer:mutate`, which
+5. Before writing tests, call `dae_mutbudget.py round <root> .engineer/mutation-budget.json`;
+   exit 4 means `mutation.max_kill_rounds` is spent: stop and report the survivors.
+   Write tests for ALL survivors, then re-run mutation testing once (not per batch) (`/engineer:mutate`, which
    takes its tool from `dae_mutool.py resolve`) to confirm:
    - Previously surviving mutants are now killed
    - No regressions (previously killed mutants still killed)

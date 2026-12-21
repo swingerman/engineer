@@ -214,7 +214,7 @@ The rule is in `graph-shapes.md`. These are the numbers each loop declares:
 |---|---|---|
 | CP5 green loop | 2 × acceptance tests failing at the start | `stuck_loop_threshold` rounds with no test turning green |
 | CP5 gauntlet | per `gauntlet.md` | per `gauntlet.md` |
-| CP8 kill mutants | survivors at the start | a round kills nothing |
+| CP8 kill mutants | `mutation.max_kill_rounds` (default 3), enforced by `dae_mutbudget.py` | a round kills nothing |
 | Node retry (failure handling) | 1 | — (a retry is a single attempt) |
 
 **A loop node is split by unit of work.** A loop over N slices, scenarios or

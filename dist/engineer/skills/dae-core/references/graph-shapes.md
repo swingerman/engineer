@@ -191,7 +191,7 @@ and the table says so instead of forcing a shape onto them.
 | CP6 refine | **Diamond** (Reuse / Quality / Efficiency lenses, then a charter filter) | the synthesis | tests re-run after the edits (tool) |
 | CP7 verify | **Star** (the diff at the hub; arch-check and crap-analyzer as satellites) | the verdict | `dae_arch`, CRAP (tool) |
 | CP8 harden | **Branch** (refinement-advisor picks the tools), then a **Diamond** of the picked tools | the router | mutation run, TLC / `lake build`, counterexample reproduced against real code (tool) |
-| CP8 kill mutants | **Loop** (one survivor per round) | `again?` = survivors left | the mutation re-run (tool) |
+| CP8 kill mutants | **Loop** (one round = all survivors, capped by `dae_mutbudget.py`) | `again?` = survivors left and rounds left | the mutation re-run (tool) |
 | fix: pin | **Loop** (redraft until the spec is RED) | `again?` | the red run (tool) |
 | A whole feature under `/engineer-run` | **DAG** of segments split by the human gates | the coordinator | the gates (human) + every node's own tool evidence |
 | Several features | **Fan-out**, one coordinator per worktree (Decarchy) | — | each feature's own back gate |

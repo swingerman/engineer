@@ -60,8 +60,12 @@ create one TodoWrite todo per step. See
    `manifest.introversion.backend` when set. Any non-`ok` status is advisory.
    Dispatch an agent to confirm each finding. For each confirmed vacuous test,
    write a real assertion and re-run. Record `harden_results.introversion`.
-4. **Mutation** (if selected). Run `engineer-atdd-mutate` on the touched files, then
-   `engineer:kill-mutants` on the survivors. The tool is the `tool` that
+4. **Mutation** (if selected). Delete `.engineer/mutation-budget.json`. Get the scope from
+   `dae_mutbudget.py scope <root> <changed functions from the diff>` (`ALL` only when
+   `mutation.scope: all`). Run `engineer-atdd-mutate` on exactly that scope, then
+   `engineer:kill-mutants` on the survivors. Both call `dae_mutbudget.py` (exit 4 = over
+   budget: stop, report the survivors, do not continue). The mechanical mutation runs use
+   the economy model class; only writing tests stays on inherit. The tool is the `tool` that
    `dae_mutool.py resolve <root>` prints; record it as `harden_results.mutation_tool`. If a test was flagged in Step 3 **and**
    carries a surviving mutant, it is almost certainly vacuous. Record
    `harden_results.mutation_score`.

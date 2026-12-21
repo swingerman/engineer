@@ -16,7 +16,11 @@ Run mutation testing on this project.
    - Run acceptance tests if a pipeline exists (`./run-acceptance-tests.sh`)
    - If either fails, report the failure and stop — do not mutate against a red baseline
 
-2. Run `dae_mutool.py resolve <root>` (see the `atdd-mutate` skill) and log its output. Use the framework
+2. Mutate only the function ids `dae_mutbudget.py scope <root> <changed functions>` prints
+   (`ALL` only under `mutation.scope: all`). Before each run call
+   `dae_mutbudget.py run <root> .engineer/mutation-budget.json <mutant count>`; exit 4 means
+   over `mutation.max_mutants`: stop and report the survivors.
+2b. Run `dae_mutool.py resolve <root>` (see the `atdd-mutate` skill) and log its output. Use the framework
    it names, incrementally. Build a custom tool only if it says `"build": true`;
    it is built once, committed under `mutation-tool/`, and reused.
 

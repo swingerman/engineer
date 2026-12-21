@@ -208,7 +208,7 @@ The mutation score is [X]% — below the [N]% target. For each surviving
 mutant, write a targeted unit test that exercises the exact code path, or
 document it as an equivalent mutant. If a survivor reveals a real BUG in
 source code, report it to the team lead — do not write a test for the
-buggy behavior. Re-run mutations after each batch.
+buggy behavior. Re-run mutations once, after all the tests are written.
 ```
 
 ---
