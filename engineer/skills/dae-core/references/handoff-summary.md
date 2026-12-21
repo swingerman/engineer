@@ -32,6 +32,7 @@ exit_criteria:                       # required on checkpoint-advancing skills
 real_run:                            # required at CP7 on an onboarded project (dae_handoff.py gate)
   skill: <manifest.verify_app>
   evidence: [<paths captured from the running app>]   # see references/verify-app-skill.md
+harden_results:                      # required at CP8 (dae_handoff.py gate); shape in skills/harden/SKILL.md
 panel_findings:                      # required when a review panel ran (CP2/CP4)
   - role: <adviser | advocate>
     severity: <error | advisory>

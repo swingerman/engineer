@@ -3,6 +3,7 @@
 
 Run: python3 -m unittest test_dae_handoff -v
 """
+import json
 import os
 import shutil
 import tempfile
@@ -422,5 +423,94 @@ class RealRunGateTests(unittest.TestCase):
         fdir = self._project(created="2026-10-19")
         self._write(fdir, "")
         ok, msg = dh.gate(fdir, 7)
+        self.assertTrue(ok)
+        self.assertIn("WARNING", msg)
+
+
+def _yaml(v, depth):
+    """Block YAML for the subset read_manifest parses (maps, lists of maps, scalars)."""
+    pad = "  " * depth
+    if isinstance(v, dict):
+        return "".join("%s%s:%s" % (pad, k, _yaml_val(x, depth)) for k, x in v.items())
+    return "".join(pad + "- " + _yaml(x, depth + 1).lstrip() for x in v)
+
+
+def _yaml_val(x, depth):
+    if isinstance(x, (dict, list)):
+        return "\n" + _yaml(x, depth + 1)
+    return " %s\n" % ("null" if x is None else str(x).lower() if isinstance(x, bool) else x)
+
+
+class HardenGateTests(unittest.TestCase):
+    """CP8 can't be complete without code-checked results for the selected rows."""
+    SHA = "a" * 40
+
+    def _project(self, created=dh.HARDEN_CUTOFF, used=1):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        os.makedirs(os.path.join(root, ".engineer"))
+        with open(os.path.join(root, ".engineer", "manifest.yml"), "w") as f:
+            f.write("methodology_version: 1\nroadmap:\n  type: local\ntracker:\n  type: local\n"
+                    "verify_app: none\nquality_thresholds:\n  mutation_score_min: 70\n")
+        fdir = os.path.join(root, "features", "001-a")
+        os.makedirs(os.path.join(fdir, "handoffs"))
+        with open(os.path.join(fdir, "feature.md"), "w") as f:
+            f.write("---\nslug: 001-a\ncreated: %s\n---\n" % created)
+        with open(os.path.join(fdir, "mutation-budget.json"), "w") as f:
+            json.dump({"mutants_used": used, "rounds_used": 0}, f)
+        return fdir
+
+    def _hr(self, **over):
+        hr = {"advisor": {"decided_by": "human",
+                          "rows": [{"tool": "atdd-mutate", "verdict": "recommend", "selected": True}]},
+              "mutation_score": 80, "mutation_commit": self.SHA,
+              "mutation_budget": "features/001-a/mutation-budget.json"}
+        hr.update(over)
+        return hr
+
+    def _gate(self, fdir, hr):
+        text = _handoff("harden", "v", 8).replace(
+            "status: complete\n", "harden_results:\n%sstatus: complete\n" % _yaml(hr, 1))
+        with open(os.path.join(fdir, "handoffs", "h8.md"), "w") as f:
+            f.write(text)
+        return dh.gate(fdir, 8)
+
+    def test_clean_passes(self):
+        self.assertTrue(self._gate(self._project(), self._hr())[0])
+
+    def test_blocked(self):
+        adv = self._hr()["advisor"]
+        cases = {
+            "no result": self._hr(mutation_score=None),
+            "skipped": self._hr(mutation_score={"skipped": "meh"}),
+            "mutation_score": self._hr(mutation_score=40),
+            "mutation_commit": self._hr(mutation_commit="HEAD"),
+            "mutation_budget": self._hr(mutation_budget="nope.json"),
+            "decided_by": self._hr(advisor=dict(adv, decided_by="advisor")),
+            "advisor.rows": self._hr(advisor={"decided_by": "human"}),
+        }
+        for field, hr in cases.items():
+            ok, msg = self._gate(self._project(), hr)
+            self.assertFalse(ok, field)
+            self.assertIn(field, msg)
+
+    def test_missing_harden_results_blocked(self):
+        fdir = self._project()
+        with open(os.path.join(fdir, "handoffs", "h8.md"), "w") as f:
+            f.write(_handoff("harden", "v", 8))
+        self.assertIn("harden_results", dh.gate(fdir, 8)[1])
+
+    def test_over_budget_blocked(self):
+        ok, msg = self._gate(self._project(used=999), self._hr())
+        self.assertFalse(ok)
+        self.assertIn("over the manifest limits", msg)
+
+    def test_unselected_needs_no_result(self):
+        hr = self._hr(mutation_score=None)
+        hr["advisor"]["rows"][0]["selected"] = False
+        self.assertTrue(self._gate(self._project(), hr)[0])
+
+    def test_old_feature_warns(self):
+        ok, msg = self._gate(self._project(created="2026-12-20"), self._hr(mutation_score=40))
         self.assertTrue(ok)
         self.assertIn("WARNING", msg)

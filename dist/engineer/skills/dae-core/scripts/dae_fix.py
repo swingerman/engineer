@@ -16,7 +16,8 @@ import subprocess
 import sys
 
 import dae_resolve
-from dae_handoff import REAL_RUN_CUTOFF
+import dae_handoff
+from dae_handoff import HARDEN_CUTOFF, REAL_RUN_CUTOFF
 
 # Closed-set vocabularies
 STATUS_LIFECYCLE = {
@@ -394,6 +395,16 @@ def validate(rec, repo):
     for older in-flight ones. repo is the fix artifact's directory."""
     ladder, warnings = ladder_check(rec, repo)
     new = (evidence_errors(rec) or repro_order_errors(rec, repo)) + ladder
+    harden = []
+    if rec.get("status") == "closed":
+        res = dae_resolve.resolve(repo)
+        harden = dae_handoff.harden_errors(
+            rec.get("harden_results"), rec, res["methodology_root"] if res else repo,
+            res["manifest"] if res and res["valid"] else None)
+    if (rec.get("slug") or "")[:10] < HARDEN_CUTOFF:
+        warnings = warnings + ["in-flight, dated before %s: %s" % (HARDEN_CUTOFF, e) for e in harden]
+    else:
+        new = new + harden
     if (rec.get("slug") or "")[:10] < REAL_RUN_CUTOFF:
         return validate_fix(rec), warnings + ["in-flight, dated before %s: %s" % (REAL_RUN_CUTOFF, e)
                                               for e in new]
