@@ -144,10 +144,10 @@ is next."
 
 Autonomy controls **who makes the call**, never which checks are sound. Use
 the effective autonomy from `${DAE_CORE}/references/handoff-dispatch.md`:
-the feature's `autonomy_level`, capped by any `manifest.autonomy.path_overrides`
-that match the changed files. For a fix record, which has no `autonomy_level`,
-start from `manifest.autonomy.default_level` and apply the same path caps. A
-`critical` or `blocks_user: true` fix always counts as `low`.
+`dae_resolve.effective_autonomy(feature_or_fix, manifest, changed_paths)`. It
+applies the path caps, starts a fix record at `manifest.autonomy.default_level`,
+and returns `low` for a missing level or a `critical` / `blocks_user: true` fix.
+Agents run `${DAE_CORE}/scripts/dae_resolve.py --autonomy <feature_dir | fix.md>` (prints `{level, reasons}`). Never read the raw `autonomy_level`.
 
 | Effective autonomy | Advisor behaviour |
 |---|---|

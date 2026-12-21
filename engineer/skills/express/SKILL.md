@@ -24,7 +24,7 @@ prototype landed at `prototype_disposition: in-place`).
   implementation.
 
 **Not for:** anything charter-flagged (payments/auth/migration/blast-radius),
-`autonomy_level: low`, or bigger than ~1 PR — those take the full pipeline. If
+effective autonomy `low`, or bigger than ~1 PR — those take the full pipeline. If
 you find yourself here on one of them, **escalate** (Step 5).
 
 ## Workflow
@@ -34,7 +34,7 @@ Do the whole thing in one context. **No sub-agents, no inter-phase handoffs.**
 0. **Resolve + branch** — root + manifest via `${DAE_CORE}/scripts/dae_resolve.py`;
    load `feature.md` + `CHARTER.md` (+ `prototype/` if `in-place`). Enforce branch
    hygiene via `${DAE_CORE}/scripts/dae_branch.py`. **Re-check the
-   guardrails** — charter-flagged or `autonomy_level: low` → stop, hand to the
+   guardrails** — charter-flagged or effective autonomy `low` (`dae_resolve.py --autonomy <feature_dir>`) → stop, hand to the
    full pipeline (`discover-acs`); express is not for those.
 1. **Pin behavior (test = spec)** — write **one** Given/When/Then acceptance test
    that defines done. If a prototype is the seed, reverse-engineer the test from
@@ -62,7 +62,7 @@ Do the whole thing in one context. **No sub-agents, no inter-phase handoffs.**
    exactly when the PR merges. Open the PR; update the tracker row via the driver
    (`references/tracker.md`). Back gate is `verify: light` — present it as a
    choice point (`${DAE_CORE}/references/choice-points.md`): recommend
-   merge on green gates, `autonomy_level`-dialed. Honor the external-write gate
+   merge on green gates, dialed by effective autonomy. Honor the external-write gate
    (PR merge is human unless `verify: auto` + `dae_mergeready` green).
 
 ## Handoff

@@ -283,7 +283,7 @@ pipeline and on the roadmap.
 
 ## What's in the plugin
 
-One plugin, `engineer` (0.43.0), three parts:
+One plugin, `engineer` (0.44.0), three parts:
 
 | Part | What |
 |---|---|

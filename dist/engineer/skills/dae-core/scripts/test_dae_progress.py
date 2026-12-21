@@ -120,6 +120,9 @@ class StateTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             feat = _write_feature(d, "015-image-formats", CURRENT + "\n" + TABLE)
             _write_fm(feat, "autonomy_level: medium")
+            os.makedirs(os.path.join(d, ".engineer"))
+            with open(os.path.join(d, ".engineer", "manifest.yml"), "w", encoding="utf-8") as f:
+                f.write("methodology_version: 1\nroadmap:\n  type: local\ntracker:\n  type: local\nautonomy:\n  default_level: medium\n")
             os.makedirs(os.path.join(feat, "handoffs"))
             with open(os.path.join(feat, "handoffs", "cp2.md"), "w", encoding="utf-8") as f:
                 f.write("---\ncheckpoint: 2\nhuman_action_needed: yes\n---\n")
@@ -128,7 +131,7 @@ class StateTests(unittest.TestCase):
             out = dae_progress.state(feat)
         self.assertEqual((out["cp"], out["met"], out["total"]), (3, 2, 4))
         self.assertEqual(out["segment"], "front")
-        self.assertEqual(out["autonomy_level"], "medium")
+        self.assertEqual(out["autonomy"], "medium")
         self.assertTrue(out["last_handoff"].endswith("handoffs/cp2.md"))
         self.assertTrue(out["human_action_needed"])
         self.assertIn("DAE ▸ 015-image-formats", out["breadcrumb"])

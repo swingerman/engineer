@@ -43,7 +43,7 @@ create one TodoWrite todo per step. See
    block (arch-check records crap-analyzer's output there). In fix mode, or if
    the block is missing, run `crap-analyzer` on the scope first.
 2. **Advise.** Run `/engineer-refinement-advisor` with `stage: harden` over the
-   scope, passing it `crap_results`. Effective autonomy decides who picks the
+   scope, passing it `crap_results`. Effective autonomy (`${DAE_CORE}/scripts/dae_resolve.py --autonomy <feature_dir | fix.md>`; never read `autonomy_level` yourself) decides who picks the
    checks (see the advisor's *Who decides: autonomy*):
    - at `high`, the advisor decides alone
    - below `high`, it asks

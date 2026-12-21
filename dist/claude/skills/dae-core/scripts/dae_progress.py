@@ -189,13 +189,17 @@ def state(feature_dir):
     last_path = os.path.join(feature_dir, "handoffs", last) if last else None
     handoff = _read_yaml(last_path, frontmatter=True) if last_path else {}
     fm = dae_delegable.load_frontmatter(feature_dir) or {}
+    res = dae_resolve.resolve(feature_dir)
+    autonomy = dae_resolve.effective_autonomy(
+        fm, res["manifest"] if res and res["valid"] else None,
+        dae_resolve.changed_paths(res["methodology_root"]) if res else None)
     return {
         "breadcrumb": breadcrumb(feature_dir),
         "cp": cp,
         "met": header["met"] if header else None,
         "total": header["total"] if header else None,
         "segment": segment,
-        "autonomy_level": fm.get("autonomy_level"),
+        "autonomy": autonomy,
         "last_handoff": last_path,
         "human_action_needed": str(handoff.get("human_action_needed", "")).lower() in ("yes", "true"),
     }

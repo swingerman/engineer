@@ -42,7 +42,7 @@ comes back as a `DECISION` from the plan node, and the coordinator asks the
 human and continues the node.
 
 Whether anyone actually waits at a boundary is decided by `gate_profile` and
-`autonomy_level`, exactly as in `${DAE_CORE}/references/gate-profile.md`.
+the effective autonomy (`dae_resolve.py --autonomy <feature_dir>`), exactly as in `${DAE_CORE}/references/gate-profile.md`.
 Under `front: auto` nothing waits at the front boundary; under `verify: auto` a
 green `dae_mergeready.py` replaces the back gate. Record the effective front as
 `front: bundled | auto | per-checkpoint` in the graph, because `dae_graph.py`
@@ -80,7 +80,7 @@ Render the proposal as a **choice point** (`${DAE_CORE}/references/choice-points
 For each segment, show the shapes, each node's role, model class and loop cap,
 and the estimated tokens and wall-clock. Recommend it, list one cheaper and one
 more thorough alternative, and default on silence according to
-`autonomy_level`. It is asked **together with the front gate**:
+the effective autonomy. It is asked **together with the front gate**:
 
 - **`front: bundled`.** Shape the front segment cheaply and show the proposal at
   the start. The full middle-segment proposal goes out with the bundle at the
@@ -269,7 +269,7 @@ fits. Add these lines to Constraints:
 ## Stop rules: the only times the coordinator stops
 
 1. **A human gate**: front or back, per the Segments table.
-2. **`autonomy_level: low`**: confirm before each dispatch, plus the
+2. **Effective autonomy `low`** (`dae_resolve.effective_autonomy`): confirm before each dispatch, plus the
    per-checkpoint gates.
 3. **The external-write gate**: merge, comment.
 4. **A node's handoff sets `human_action_needed: yes`** mid-segment: a loop cap,

@@ -129,9 +129,12 @@ def gather(feature_dir, final_cp=LAST_CP):
     verify = _field(fm, "verify")  # gate_profile.verify (only `verify:` in frontmatter)
     checks.append(("verify:auto set", verify == "auto",
                    "verify=%r" % verify))
-    autonomy = _field(fm, "autonomy_level")
+    autonomy = dae_resolve.effective_autonomy(
+        dae_resolve.read_manifest(fm) if fm else {},
+        result["manifest"] if result and result["valid"] else None,
+        dae_resolve.changed_paths(root))
     checks.append(("autonomy not low", autonomy != "low",
-                   "autonomy_level=%r" % autonomy))
+                   "effective autonomy=%r" % autonomy))
     vm = _field(fm, "validation_method")
     checks.append(("validation_method default", not vm,
                    "non-default: %r" % vm if vm else "default"))

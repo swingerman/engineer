@@ -5,7 +5,7 @@ const said = (r: unknown) => JSON.stringify(r)
 // What `dae_progress.py <dir> --json` prints for a feature at CP5.
 const STATE = JSON.stringify({
   breadcrumb: 'DAE ▸ 012-x\n▶5 Implement', cp: 5, met: 3, total: 4, segment: 'middle',
-  autonomy_level: 'medium', last_handoff: 'features/012-x/handoffs/05-implement.md', human_action_needed: false,
+  autonomy: 'medium', last_handoff: 'features/012-x/handoffs/05-implement.md', human_action_needed: false,
 })
 
 // --- 2. hard guards: one deny each -------------------------------------------
