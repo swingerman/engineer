@@ -61,7 +61,8 @@ create one TodoWrite todo per step. See
    Dispatch an agent to confirm each finding. For each confirmed vacuous test,
    write a real assertion and re-run. Record `harden_results.introversion`.
 4. **Mutation** (if selected). Run `engineer:atdd-mutate` on the touched files, then
-   `engineer:kill-mutants` on the survivors. If a test was flagged in Step 3 **and**
+   `engineer:kill-mutants` on the survivors. The tool is the `tool` that
+   `dae_mutool.py resolve <root>` prints; record it as `harden_results.mutation_tool`. If a test was flagged in Step 3 **and**
    carries a surviving mutant, it is almost certainly vacuous. Record
    `harden_results.mutation_score`.
 5. **Formal checks** (selected TLA+/Lean rows only). Dispatch one **plain subagent**
@@ -128,6 +129,7 @@ create one TodoWrite todo per step. See
 harden_results:
   advisor: {decided_by: advisor, rows: [{tool, verdict, target, why, invariant, selected}]}
   introversion: {status, flagged, confirmed_vacuous, fixed}
+  mutation_tool: stryker        # from dae_mutool.py resolve
   mutation_score: 87            # percent, 0–100; or {skipped: "config-only change"}
   formal:
     - {tool: tlaplus, target: "ResidentialProxyHttpClient::get", invariant: "attempt ≤ 3; every path exits",

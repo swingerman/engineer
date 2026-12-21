@@ -43,5 +43,27 @@ class ResolveTests(unittest.TestCase):
         self.assertEqual(got["tool"], "go-mutesting")
 
 
+class RecordTests(unittest.TestCase):
+    def _project(self, manifest, *files):
+        root = _root(".engineer/manifest.yml", *files)
+        open(os.path.join(root, ".engineer/manifest.yml"), "w").write(manifest)
+        return root
+
+    def test_record_writes_detected_tool_and_resolve_reads_it(self):
+        root = self._project("mutation:\n  scope: full\n", "Cargo.toml")
+        dae_mutool.record(root)
+        self.assertEqual(dae_mutool.resolve(root), {"tool": "cargo-mutants", "build": False})
+
+    def test_record_adds_section_when_missing(self):
+        root = self._project("tracker:\n  type: local\n", "go.mod")
+        dae_mutool.record(root)
+        self.assertEqual(dae_mutool._manifest(root)["mutation"]["tool"], "go-mutesting")
+
+    def test_polyglot_manifest_wins_and_record_never_overwrites(self):
+        root = self._project("mutation:\n  tool: mutmut\n", "package.json", "pyproject.toml")
+        dae_mutool.record(root)
+        self.assertEqual(dae_mutool.resolve(root)["tool"], "mutmut")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -2,7 +2,9 @@
 
 ## Custom Mutation Tool (opt-in)
 
-Only with `manifest.mutation.tool: custom`, or when the language has no framework. Build once, commit, reuse. Build a project-specific mutation tool that
+Used only when `dae_mutool.py resolve` prints `custom`: `manifest.mutation.tool: custom`,
+or a language with no framework. Built once into `mutation-tool/`, committed, reused.
+It is a project-specific tool that
 walks the AST/source tree, applies one mutation at a time, runs targeted
 tests, and reports survivors. This follows the methodology Uncle Bob
 developed for [empire-2025](https://github.com/unclebob/empire-2025/blob/master/docs/plans/2026-02-21-mutation-testing.md).
@@ -40,7 +42,7 @@ mutations apply anywhere.
 
 ### Building the Tool with TDD
 
-Build the custom mutation tool using the same TDD discipline as the rest
+Build the custom mutation tool (only when `resolve` prints `"build": true`) using the same TDD discipline as the rest
 of the ATDD workflow:
 
 1. Write failing tests for the rules table and matching logic
@@ -57,7 +59,7 @@ of the ATDD workflow:
 - Run in a worktree or on a clean working tree
 - `git checkout` recovers from interruptions
 
-### When Custom is Especially Valuable
+### When Custom Applies
 
 - Lisps and homoiconic languages (tree walking is natural)
 - Projects with custom or uncommon test runners
@@ -66,10 +68,10 @@ of the ATDD workflow:
 
 ---
 
-## Alternative: Existing Frameworks
+## Frameworks (default)
 
-When rapid setup matters more than tight integration, use an established
-framework. These are secondary options — prefer the custom approach above.
+The default for a supported language, run in incremental mode. The tool comes
+from `dae_mutool.py resolve`, never from this file.
 
 > **Note:** Version numbers below are as of February 2026. Check each
 > framework's website for the latest versions before installing.
@@ -381,9 +383,10 @@ sbt stryker
 
 ## Clojure — Custom or pitest
 
-Clojure projects have two options:
+Clojure is not auto-detected, so `resolve` prints `custom`. Set
+`mutation.tool: pit` in the manifest to use pitest instead:
 
-### Option A: Custom Mutation Tool (Uncle Bob's Approach)
+### Option A: Custom Mutation Tool (default for Clojure)
 
 Build a project-specific mutation tool that walks Clojure form trees using
 `postwalk`, applies mutations one at a time, and runs targeted specs. This

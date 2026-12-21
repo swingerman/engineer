@@ -6,9 +6,13 @@ detected from project files > `custom` (language has no framework).
 `custom` is built once into <root>/mutation-tool/ and committed; `build` is
 true only while that directory is missing, so a run never rebuilds it.
 
+The manifest value is the single source: every consumer runs `resolve`, and
+`record` is the only writer (set once from `detect`; it never overwrites a value).
+
 Usage:
-  dae_mutool.py detect  <root>                     prints the detected framework, or "custom"
-  dae_mutool.py resolve <root> [manifest.json]     prints {"tool": ..., "build": bool}
+  dae_mutool.py detect  <root>     prints the detected framework, or "custom"
+  dae_mutool.py record  <root>     writes mutation.tool into .engineer/manifest.yml if unset
+  dae_mutool.py resolve <root>     prints {"tool": ..., "build": bool} from the manifest
 Exit codes: 0 ok, 3 usage error
 """
 import json
@@ -35,8 +39,40 @@ def detect(root):
     return "custom"
 
 
+def _manifest_path(root):
+    return os.path.join(root, ".engineer", "manifest.yml")
+
+
+def _manifest(root):
+    import dae_resolve  # lazy: dae_resolve imports this module
+    try:
+        with open(_manifest_path(root)) as f:
+            return dae_resolve.read_manifest(f.read())
+    except FileNotFoundError:
+        return {}
+
+
+def record(root):
+    """Write detected tool under `mutation:` unless the manifest already sets one."""
+    if _manifest(root).get("mutation", {}).get("tool"):
+        return
+    path = _manifest_path(root)
+    with open(path) as f:
+        lines = f.read().split("\n")
+    line = "  tool: " + detect(root)
+    for i, l in enumerate(lines):
+        if l.rstrip() == "mutation:":
+            lines.insert(i + 1, line)
+            break
+    else:
+        lines += ["", "mutation:", line, ""]
+    with open(path, "w") as f:
+        f.write("\n".join(lines))
+
+
 def resolve(root, manifest=None):
-    mutation = (manifest or {}).get("mutation")
+    manifest = _manifest(root) if manifest is None else manifest
+    mutation = manifest.get("mutation")
     tool = mutation.get("tool") if isinstance(mutation, dict) else None
     tool = tool if tool in MUTATION_TOOLS else detect(root)
     build = tool == "custom" and not os.path.isdir(os.path.join(root, CUSTOM_DIR))
@@ -46,9 +82,10 @@ def resolve(root, manifest=None):
 def main(argv):
     if len(argv) >= 3 and argv[1] == "detect":
         print(detect(argv[2]))
-    elif len(argv) in (3, 4) and argv[1] == "resolve":
-        manifest = json.load(open(argv[3])) if len(argv) == 4 else None
-        print(json.dumps(resolve(argv[2], manifest)))
+    elif len(argv) == 3 and argv[1] == "record":
+        record(argv[2])
+    elif len(argv) == 3 and argv[1] == "resolve":
+        print(json.dumps(resolve(argv[2])))
     else:
         print(__doc__, file=sys.stderr)
         return 3

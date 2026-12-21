@@ -16,7 +16,7 @@ Run mutation testing on this project.
    - Run acceptance tests if a pipeline exists (`./run-acceptance-tests.sh`)
    - If either fails, report the failure and stop — do not mutate against a red baseline
 
-2. Run `dae_mutool.py resolve` (see the `atdd-mutate` skill). Use the framework
+2. Run `dae_mutool.py resolve <root>` (see the `atdd-mutate` skill) and log its output. Use the framework
    it names, incrementally. Build a custom tool only if it says `"build": true`;
    it is built once, committed under `mutation-tool/`, and reused.
 

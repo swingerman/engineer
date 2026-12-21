@@ -45,9 +45,9 @@ quality check at any point during development.
 
 ## Approach: Framework by Default, Custom by Opt-in
 
-`${DAE_CORE}/scripts/dae_mutool.py resolve <root> <manifest.json>` picks the
-tool: `manifest.mutation.tool`, else the framework detected from project files,
-else `custom`. A supported language uses its framework in incremental mode with
+The tool comes only from running `${DAE_CORE}/scripts/dae_mutool.py resolve <root>`
+(manifest `mutation.tool` wins, even in a polyglot repo; else the detected
+framework; else `custom`). Never choose it by hand. A supported language uses its framework in incremental mode with
 no tool-building step. A custom tool is built only when
 `manifest.mutation.tool: custom` or the language has no framework. It follows
 the methodology Uncle Bob developed for
@@ -149,7 +149,7 @@ high-confidence vacuous test — prioritise it in Step 4.
 If no mutation tool is configured:
 
 1. Detect the project language from source files and build config
-2. Run `dae_mutool.py resolve`. Framework → install and configure it. Custom
+2. Run `dae_mutool.py resolve <root>` and log its output. Framework → install and configure it. Custom
    with `"build": true` → build it once following the 4-module architecture
    (mutations, runner, core, hashing/selection) with TDD, under `mutation-tool/`,
    and commit it. `"build": false` → reuse it; never rebuild.

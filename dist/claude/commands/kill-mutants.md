@@ -29,7 +29,8 @@ Analyze surviving mutants and write tests to kill them.
    b. Run the new test against the original code — it must **pass**
    c. Verify the test would **fail** against the mutant (conceptual verification)
 
-5. After writing all new tests, re-run mutation testing (`/engineer:mutate`) to confirm:
+5. After writing all new tests, re-run mutation testing (`/engineer:mutate`, which
+   takes its tool from `dae_mutool.py resolve`) to confirm:
    - Previously surviving mutants are now killed
    - No regressions (previously killed mutants still killed)
    - This re-run is differential — adding a test changes the covering tests'
