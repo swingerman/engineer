@@ -99,7 +99,7 @@ Run `engineer:arch-check` on each touched feature. Run `crap-analyzer` on the fi
 
 ### Step 7 — Harden (CP8 + CONFIRM-FIRST GATE 2)
 
-Run `/engineer.harden` in **fix mode** over the fix diff (its mutation runs go through `dae_mutbudget.py`). It runs the refinement-advisor, then whichever of the introversion scan, mutation testing and TLA+/Lean checks the advisor recommends and effective autonomy approves, then the arch re-check. A fix to a retry, race or parser bug is a strong formal candidate. For a fix, a `critical` or user-blocking severity always asks the human. It records `harden_results.{advisor, introversion, mutation_score, formal, arch_check}` in this fix record.
+Run `/engineer.harden` in **fix mode** over the fix diff (its mutation runs go through `dae_mutbudget.py`). It runs the refinement-advisor, then whichever of the introversion scan, mutation testing and TLA+/Lean checks the advisor recommends and effective autonomy approves, then the arch re-check. A fix to a retry, race or parser bug is a strong formal candidate. For a fix, effective autonomy comes from `dae_resolve.effective_autonomy` (a `critical` or user-blocking fix is `low`, so it always asks the human). It records `harden_results.{advisor, introversion, mutation_score, formal, arch_check}` in this fix record.
 
 Then the fix-specific gate:
 

@@ -45,19 +45,20 @@ import dae_resolve
 META_INFRA_KEYS = {"default_teardown"}
 
 
-def evaluate(fm, manifest, mcp_has_stdio, git_state):
+def evaluate(fm, manifest, mcp_has_stdio, git_state, paths=None):
     """Pure gate logic — the testable core.
 
     fm: feature.md frontmatter dict.
     manifest: manifest dict.
     mcp_has_stdio: bool — repo .mcp.json declares a stdio server.
     git_state: {"remote": bool, "dirty": bool, "pushed": bool}.
+    paths: changed repo paths (None = unknown; every autonomy cap applies).
 
     Returns (channel, blockers): channel "cloud" iff blockers is empty.
     """
     blockers = []
 
-    if str(fm.get("autonomy_level", "")).lower() == "low":
+    if dae_resolve.effective_autonomy(fm, manifest, paths) == "low":
         blockers.append("autonomy:low — ask-first mode, never auto-delegate")
 
     assignee = str(fm.get("assignee", "")).lower()
@@ -169,12 +170,13 @@ def main(argv):
     manifest = resolved.get("manifest") or {}
     root = resolved["methodology_root"]
 
-    channel, blockers = evaluate(fm, manifest, mcp_has_stdio(root), git_state(root))
+    paths = dae_resolve.changed_paths(root)
+    channel, blockers = evaluate(fm, manifest, mcp_has_stdio(root), git_state(root), paths)
     print(json.dumps({
         "channel": channel,
         "cloud_blockers": blockers,
         "assignee": fm.get("assignee"),
-        "autonomy_level": fm.get("autonomy_level"),
+        "autonomy_level": dae_resolve.effective_autonomy(fm, manifest, paths),
     }, indent=2))
     return 0
 

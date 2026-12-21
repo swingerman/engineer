@@ -30,9 +30,11 @@ Exit codes:
     3  usage error
 """
 
+import fnmatch
 import json
 import os
 import re
+import subprocess
 import sys
 
 import dae_mutool
@@ -606,6 +608,50 @@ def _validate_infra(errors, manifest):
             errors.append(
                 "infra.%s.teardown = %r — must be one of %s"
                 % (name, teardown, sorted(INFRA_TEARDOWN_MODES)))
+
+
+# --------------------------------------------------------------------------
+# Effective autonomy — the ONLY reader of a raw `autonomy_level`
+# (test_dae_resolve.TestNoRawAutonomy fails if another script reads it).
+# --------------------------------------------------------------------------
+
+_RANK = {"low": 0, "medium": 1, "high": 2}
+
+
+def changed_paths(root):
+    """Repo-relative paths changed vs the base branch; None if git can't say."""
+    def git(*a):
+        p = subprocess.run(["git", "-C", root, *a], capture_output=True, text=True)
+        return p.stdout.strip() if p.returncode == 0 else None
+    base = git("rev-parse", "--abbrev-ref", "origin/HEAD") or "origin/main"
+    names = git("diff", "--name-only", "--merge-base", base)
+    return None if names is None else names.splitlines()
+
+
+def effective_autonomy(rec, manifest, paths=None):
+    """low|medium|high for a feature frontmatter or fix record.
+
+    Level: the record's `autonomy_level`; a fix record has none, so the
+    manifest's `default_level`. Missing or invalid → low. Capped by each
+    `path_overrides` entry whose globs match a changed path; paths=None
+    (unknown) applies every cap. A critical or blocks_user fix is low.
+    """
+    level = rec.get("autonomy_level")
+    if level is None and ("severity" in rec or "blocks_user" in rec):
+        level = ((manifest or {}).get("autonomy") or {}).get("default_level")
+    level = str(level).lower() if level is not None else ""
+    if level not in _RANK:
+        level = "low"
+    if str(rec.get("severity")).lower() == "critical" or rec.get("blocks_user") is True:
+        return "low"
+    for ov in ((manifest or {}).get("autonomy") or {}).get("path_overrides") or []:
+        cap = ov.get("max_level") if isinstance(ov, dict) else None
+        if cap not in _RANK:
+            continue
+        globs = ov.get("paths") or []
+        if paths is None or any(fnmatch.fnmatch(p, g) for p in paths for g in globs):
+            level = min(level, cap, key=_RANK.get)
+    return level
 
 
 # --------------------------------------------------------------------------

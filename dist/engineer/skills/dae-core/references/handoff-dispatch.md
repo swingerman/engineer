@@ -62,7 +62,7 @@ and the skill behaves as it always has.
 | `medium` | Auto-dispatch. Surface the dispatch in a single line ("dispatching verify subagent for `<feature>`"); no question. |
 | `high` | Auto-dispatch silently. Report only the subagent's outcome. |
 
-Effective autonomy = `feature.md` `autonomy_level`, capped by `manifest.autonomy.path_overrides` for the feature's path. Read this once during the skill's resolve step; it's already loaded.
+Effective autonomy = `dae_resolve.effective_autonomy(feature_or_fix, manifest, changed_paths)`: the feature's `autonomy_level` (a fix record starts at `manifest.autonomy.default_level`), capped by `manifest.autonomy.path_overrides` for the changed paths; a missing level is `low`; a `critical` or `blocks_user: true` fix is `low`. Gates and skills call it and never read the raw `autonomy_level` (a test enforces this).
 
 ## External-write gate — some actions are never auto
 

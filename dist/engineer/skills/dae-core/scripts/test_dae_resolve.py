@@ -5,6 +5,7 @@ Run: python3 test_dae_resolve.py
 """
 
 import os
+import re
 import tempfile
 import unittest
 
@@ -728,6 +729,50 @@ class TestQuotedColonListItems(unittest.TestCase):
         errors = []
         dr._validate_infra_quirks(errors, m)
         self.assertEqual(errors, [])
+
+
+class TestEffectiveAutonomy(unittest.TestCase):
+    M = {"autonomy": {"default_level": "medium",
+                      "path_overrides": [{"paths": ["src/payments/**"], "max_level": "low"}]}}
+
+    def ea(self, rec, paths=("src/a.py",), m=None):
+        return dr.effective_autonomy(rec, self.M if m is None else m, paths)
+
+    def test_level_passes_through(self):
+        self.assertEqual(self.ea({"autonomy_level": "high"}), "high")
+
+    def test_missing_or_invalid_is_low(self):
+        self.assertEqual(self.ea({}), "low")
+        self.assertEqual(self.ea({"autonomy_level": "bogus"}), "low")
+
+    def test_path_override_caps_only_matching_paths(self):
+        rec = {"autonomy_level": "high"}
+        self.assertEqual(self.ea(rec, ["src/payments/x.py"]), "low")
+        self.assertEqual(self.ea(rec, ["src/a.py"]), "high")
+
+    def test_unknown_paths_apply_every_cap(self):
+        self.assertEqual(self.ea({"autonomy_level": "high"}, None), "low")
+
+    def test_fix_starts_at_manifest_default(self):
+        self.assertEqual(self.ea({"severity": "low", "blocks_user": False}), "medium")
+
+    def test_critical_or_blocking_fix_is_low(self):
+        self.assertEqual(self.ea({"severity": "critical"}), "low")
+        self.assertEqual(self.ea({"severity": "low", "blocks_user": True}), "low")
+
+
+class TestNoRawAutonomy(unittest.TestCase):
+    """Every gate goes through effective_autonomy: no other script reads the raw field."""
+    # ontology validates the enum; tracker_local lists frontmatter keys to sync.
+    ALLOWED = {"dae_resolve.py", "dae_ontology.py", "dae_tracker_local.py"}
+
+    def test_scripts_do_not_read_raw_autonomy_level(self):
+        d = os.path.dirname(os.path.abspath(__file__))
+        bad = [f for f in sorted(os.listdir(d))
+               if f.startswith("dae_") and f.endswith(".py") and f not in self.ALLOWED
+               and re.search(r"""["']autonomy_level["'](?!\s*:)""",
+                             open(os.path.join(d, f), encoding="utf-8").read())]
+        self.assertEqual(bad, [], "read effective_autonomy(), not the raw field")
 
 
 if __name__ == "__main__":
