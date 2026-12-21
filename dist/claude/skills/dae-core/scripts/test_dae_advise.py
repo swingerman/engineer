@@ -84,6 +84,12 @@ class CliTests(unittest.TestCase):
         self.write("handoffs/h7.md", "---\ncheckpoint: 7\ncrap_results: broken\n---\n")
         self.assertIn("unreadable crap_results", self.forced()[0])
 
+    def test_later_empty_crap_results_do_not_hide_offenders(self):
+        self.write("feature.md", "---\nslug: a\nsize: M\n---\n")
+        self.write("handoffs/h7a.md", "---\ncheckpoint: 7\ncrap_results:\n  offenders:\n    - symbol: f\n---\n")
+        self.write("handoffs/h7b.md", "---\ncheckpoint: 7\ncrap_results:\n  max_crap: 1\n  offenders: []\n---\n")
+        self.assertEqual(self.forced(), ["CRAP over threshold on changed functions"])
+
     def test_fix_record_with_offenders(self):
         fix = os.path.join(self.root, "fix.md")
         with open(fix, "w") as f:

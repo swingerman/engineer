@@ -85,7 +85,10 @@ def handoff_results(feature_dir):
             return ("unreadable handoffs/%s: %s" % (name, e),) * 2
         if isinstance(data, dict) and str(data.get("checkpoint")) in ("7", "8"):
             key, field = (7, "crap_results") if str(data["checkpoint"]) == "7" else (8, "harden_results")
-            if data.get(field) is not None:
+            old = out[key]
+            # CP7 signals are sticky: a later, emptier crap_results never hides offenders or garbage
+            sticky = key == 7 and old is not None and not (isinstance(old, dict) and not old.get("offenders"))
+            if data.get(field) is not None and not sticky:
                 out[key] = data[field]
     return out[8], out[7]
 
