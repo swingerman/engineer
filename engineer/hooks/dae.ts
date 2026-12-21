@@ -26,14 +26,20 @@ export const slugOf = (featureDir: string): string => featureDir.slice(featureDi
 
 // --- dispatch guards (agent.spawn) -----------------------------------------
 
-// A brief declares itself a loop through the coordinator's node contract
-// (`Loop cap: max_rounds <N>`, `shape: loop|feedback`) or the loop patterns the
-// pipeline names (loop-until, the CP5 green loop, kill-mutants).
-const LOOP = /\b(loop-until|green loop|kill[- ]mutants|shape:\s*(?:loop|feedback)|max_rounds)\b/i
-const CAP = /\bmax_rounds\b\s*[:=]?\s*\d+/i
+// A dispatch is a loop by structure, never by words in the prose: its brief's
+// first line is the header `loop: <node-id>` (coordinator.md "The node brief").
+// Read-only roles never loop, whatever the brief says about loops.
+const LOOP_HEADER = /^\s*loop:\s*\S+/i
+const CAP = /^[\s-]*max_rounds\s*[:=]?\s*\d+/im
+const READ_ONLY = /^(Explore|Plan|engineer:(reviewer|panel-[\w-]+|gauntlet-critic|verifier|spec-guardian))$/
 
-export function dispatchDeny(prompt: string, model: string | undefined, frontier: RegExp): string | undefined {
-  if (!LOOP.test(prompt)) return undefined
+export const isLoop = (prompt: string, subagentType?: string): boolean =>
+  !READ_ONLY.test(subagentType ?? '') && LOOP_HEADER.test(prompt.trimStart().split('\n', 1)[0])
+
+export function dispatchDeny(
+  prompt: string, model: string | undefined, frontier: RegExp, subagentType?: string,
+): string | undefined {
+  if (!isLoop(prompt, subagentType)) return undefined
   if (model !== undefined && frontier.test(model)) {
     return `DAE: frontier-class model "${model}" on a looping dispatch. ` +
       'model-classes.md: "Never put `frontier` in an agentic harness." Use `inherit` (omit model) or `economy`.'
@@ -49,9 +55,9 @@ export const modelClass = (model: string | undefined, frontier: RegExp): Enginee
   model === undefined || model === 'inherit' ? 'inherit' : frontier.test(model) ? 'frontier' : 'economy'
 
 /** The checkpoint and shape a DAE brief states (handoff-dispatch.md's template). */
-export const parseBrief = (prompt: string): { cp?: string; shape: string } => ({
+export const parseBrief = (prompt: string, subagentType?: string): { cp?: string; shape: string } => ({
   cp: /\b(?:Checkpoint\s+|CP\s?)(\d+(?:\.5)?)\b/i.exec(prompt)?.[1],
-  shape: /\bshape:\s*([\w-]+)/i.exec(prompt)?.[1]?.toLowerCase() ?? (LOOP.test(prompt) ? 'loop' : 'single'),
+  shape: /\bshape:\s*([\w-]+)/i.exec(prompt)?.[1]?.toLowerCase() ?? (isLoop(prompt, subagentType) ? 'loop' : 'single'),
 })
 
 /** A dispatch the coordinator view tracks: a DAE role, or a brief about a feature. */

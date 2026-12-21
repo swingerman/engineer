@@ -233,7 +233,7 @@ export const register: Register = (on, options) => {
 
   on('agent.spawn', async ($, e, next) => {
     if (e.resume !== undefined) return next(e)
-    const deny = dispatchDeny(e.prompt, e.model, frontier)
+    const deny = dispatchDeny(e.prompt, e.model, frontier, e.subagentType)
     if (deny !== undefined) return { deny }
     const ran = await next(e)
     // Our own sync is known by its description: its agentId only arrives after this hook.
@@ -241,7 +241,7 @@ export const register: Register = (on, options) => {
     const slug = scope.briefFeature(e.prompt)
     if (ran.agentId === undefined || !(isSync || isDae(e.subagentType, e.prompt, slug))) return ran
     const row: EngineerAgent = {
-      id: ran.agentId, role: isSync ? 'progress-log' : e.subagentType, feature: slug, ...parseBrief(e.prompt),
+      id: ran.agentId, role: isSync ? 'progress-log' : e.subagentType, feature: slug, ...parseBrief(e.prompt, e.subagentType),
       modelClass: modelClass(e.model, frontier), startedAt: await $.clock.now(), tokens: 0, status: 'running',
     }
     await update($, agents, list => [...list.filter(a => a.id !== row.id), row])

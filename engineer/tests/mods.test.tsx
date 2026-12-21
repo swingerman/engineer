@@ -33,13 +33,29 @@ test('pushes, PR create and reads are not gated', async $ => {
 })
 
 test('frontier-class model on a loop dispatch is denied', async $ => {
-  const r = await $.agent.spawn({ prompt: 'Run the CP5 green loop. max_rounds: 6', model: 'fable' } as never)
+  const r = await $.agent.spawn({ prompt: 'loop: n3\nRun the CP5 green loop. max_rounds: 6', model: 'fable' } as never)
   expect(r.deny).toContain('model-classes.md')
 })
 
 test('a loop dispatch with no cap is denied', async $ => {
-  const r = await $.agent.spawn({ prompt: 'Kill mutants loop-until the score holds.' } as never)
+  const r = await $.agent.spawn({ prompt: 'loop: n7\nKill mutants until the score holds.' } as never)
   expect(r.deny).toContain('no cap')
+})
+
+test('a read-only brief that mentions loop caps and rounds is not a loop', async ($, on) => {
+  on('agent.spawn', () => ({ model: 'sonnet' }))
+  const prompt = 'Find where loop caps and max_rounds are enforced; loop-until, shape: loop, rounds.'
+  for (const subagentType of ['Explore', 'Plan', 'engineer:reviewer']) {
+    expect((await $.agent.spawn({ subagentType, prompt, model: 'fable' } as never)).deny, subagentType).toBeUndefined()
+  }
+  expect((await $.agent.spawn({ subagentType: 'general-purpose', prompt } as never)).deny).toBeUndefined()
+})
+
+test('a loop header on a read-only role is ignored; on a worker it is enforced', async ($, on) => {
+  on('agent.spawn', () => ({ model: 'sonnet' }))
+  const prompt = 'loop: n3\nRound the findings.'
+  expect((await $.agent.spawn({ subagentType: 'Explore', prompt } as never)).deny).toBeUndefined()
+  expect((await $.agent.spawn({ subagentType: 'general-purpose', prompt } as never)).deny).toContain('no cap')
 })
 
 test('the verifier role editing code is denied', async ($, on) => {

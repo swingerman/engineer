@@ -250,7 +250,12 @@ than none.
 
 Use the template in `${DAE_CORE}/references/handoff-dispatch.md`,
 including the reporting contract and the role agent's `subagent_type` when one
-fits. Add these lines to Constraints:
+fits. A loop node's brief starts with the header line `loop: <node-id>` (first
+line, nothing before it); no other node has one. The dispatch guard reads only
+that header, so prose about loops never trips it, and read-only roles
+(`Explore`, `Plan`, `engineer:reviewer`, `engineer:panel-*`,
+`engineer:gauntlet-critic`, `engineer:verifier`) are never loops. Add these
+lines to Constraints:
 
 ```
   - coordinated: true. You are node <node-id> of run-graph.yml. Follow
@@ -258,7 +263,7 @@ fits. Add these lines to Constraints:
     do not dispatch the next checkpoint, do not ask the human, and yield
     instead of spawning subagents.
   - agent_id: <run-<node-id>-<attempt>>. Write exactly this in your handoff.
-  - Loop cap (loop nodes only): max_rounds <N>; stop on <no_progress>.
+  - max_rounds: <N>; stop on <no_progress>. (loop nodes only, with the `loop:` header)
   - Budget: max_tool_calls <N>. Write your output file (handoff, matrix) first
     with what you have, then refine it. A node that dies on an error or the
     turn limit must leave something the retry can build on.
