@@ -308,6 +308,22 @@ _GP_SAFE = {"front": None, "verify": "human", "lane": "full"}  # unreadable -> t
 _LEGACY_VERIFY = {"light", "standard", "heavy"}  # ponytail: drop with the warning one release after 0.49.0
 
 
+def feature_frontmatter(feature_dir):
+    """(frontmatter dict, error | None) for feature.md. THE reader of a feature's frontmatter;
+    it never raises: unreadable or unparseable input (UnicodeDecodeError is a ValueError) gives
+    ({}, "feature.md unreadable: ..."). A missing feature.md or no frontmatter is ({}, None)."""
+    path = os.path.join(feature_dir, "feature.md")
+    if not os.path.isfile(path):
+        return {}, None
+    try:
+        with open(path, encoding="utf-8") as fh:
+            block = extract_frontmatter(fh.read())
+        fm = read_manifest(block) if block else {}
+    except (OSError, ValueError, ManifestError) as e:
+        return {}, "feature.md unreadable: %s" % e
+    return fm, None
+
+
 class _Profile(dict):
     """The profile dict, also readable as attributes, so callers never spell a field as a quoted key."""
     __getattr__ = dict.__getitem__
@@ -345,14 +361,8 @@ def gate_profile_check(fm):
 
 def gate_profile(feature_dir):
     """{size, front, verify, lane, warnings} for a feature dir. THE reader of gate_profile and
-    lane: ANY read or parse error (UnicodeDecodeError is a ValueError) is lane full, verify human."""
-    try:
-        with open(os.path.join(feature_dir, "feature.md"), encoding="utf-8") as fh:
-            block = extract_frontmatter(fh.read())
-        fm = read_manifest(block) if block else {}
-    except (OSError, ValueError, ManifestError):
-        fm = {}
-    prof, problems = gate_profile_check(fm)
+    lane: an unreadable feature.md is lane full, verify human."""
+    prof, problems = gate_profile_check(feature_frontmatter(feature_dir)[0])
     prof["warnings"] = [m for s, m in problems if s == "warning"]
     return prof
 

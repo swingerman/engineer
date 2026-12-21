@@ -453,6 +453,9 @@ def gate(feature_dir, through=None):
     NON_SKILL_CHECKPOINTS never count as gaps — they carry no skill handoff.
     On the express lane, `through` 7 or 8 is met by the express handoff instead.
     """
+    err = dae_resolve.feature_frontmatter(feature_dir)[1]
+    if err:
+        return False, err
     if through in (7, 8) and is_express(feature_dir):
         return _express_gate(feature_dir)
     a = audit(feature_dir)
@@ -484,15 +487,8 @@ def gate(feature_dir, through=None):
 
 def _feature_field(feature_dir, key):
     """feature.md frontmatter `<key>:` (first token, quotes stripped), or None."""
-    fm_path = os.path.join(feature_dir, "feature.md")
-    if not os.path.isfile(fm_path):
-        return None
-    with open(fm_path, encoding="utf-8") as f:
-        fm = dae_resolve.extract_frontmatter(f.read())
-    if not fm:
-        return None
-    m = re.search(r"^%s:[ \t]*(\S+)" % re.escape(key), fm, re.MULTILINE)
-    return m.group(1).strip("'\"") if m else None
+    v = dae_resolve.feature_frontmatter(feature_dir)[0].get(key)
+    return None if v is None else str(v)
 
 
 def _last_handoff(feature_dir):

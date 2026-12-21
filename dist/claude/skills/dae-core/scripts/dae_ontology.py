@@ -149,6 +149,9 @@ def check_feature(feature_dir):
     fm = load_feature(feature_dir)
     if fm is None:
         return [finding("error", "existence", name, "no feature.md")]
+    err = dae_resolve.feature_frontmatter(feature_dir)[1]
+    if err:
+        return [finding("error", "existence", name, err)]
 
     # enumeration — status, assignee, autonomy_level
     status = fm.get("status")
