@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Tests for dae_mergeready.py — fail-closed composition + frontmatter parsing."""
+import os
+import tempfile
 import unittest
+from unittest import mock
 
 import dae_mergeready as mr
 
@@ -30,6 +33,44 @@ class TestEvaluate(unittest.TestCase):
         # always emits checks, so evaluate([]) being ready is fine as a pure fn.
         # The real guard is that any un-runnable check appears as ok=False.
         self.assertTrue(mr.evaluate([])["ready"])
+
+
+class TestGuardrails(unittest.TestCase):
+    def _blocked(self, fm_lines, manifest=None, merged=0, gauntlet_cleared=False, plan=""):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = os.path.join(tmp, "001-x")
+            os.makedirs(os.path.join(d, "handoffs"))
+            if fm_lines is not None:
+                open(os.path.join(d, "feature.md"), "w").write("---\nslug: 001-x\n%s---\n" % fm_lines)
+            open(os.path.join(d, "plan.md"), "w").write(plan)
+            if gauntlet_cleared:
+                open(os.path.join(d, "handoffs", "h.md"), "w").write("stopped_by: clear\n")
+            with mock.patch.object(mr, "_merged_before", return_value=merged):
+                checks = mr._guardrails(d, manifest, tmp)
+        return [n for n, ok, _ in checks if not ok]
+
+    def test_clean_feature_passes(self):
+        self.assertEqual(self._blocked(""), [])
+
+    def test_charter_flagged_blocks(self):
+        self.assertEqual(self._blocked("charter_flagged: true\n"), ["not charter-flagged"])
+
+    def test_garbage_charter_flag_and_missing_feature_md_block(self):
+        self.assertIn("not charter-flagged", self._blocked("charter_flagged: maybe\n"))
+        self.assertIn("not charter-flagged", self._blocked(None))
+
+    def test_qualitative_needs_cleared_gauntlet(self):
+        q = "qualitative_surface: true\n"
+        bar = "gauntlet:\n  bar: [a.png]\n"
+        name = "qualitative surface has cleared gauntlet"
+        self.assertEqual(self._blocked(q), [name])
+        self.assertEqual(self._blocked(q, plan=bar), [name])
+        self.assertEqual(self._blocked(q, plan=bar, gauntlet_cleared=True), [])
+
+    def test_trust_ramp(self):
+        self.assertEqual(self._blocked("", {"trust_ramp": 3}, merged=2), ["trust ramp passed"])
+        self.assertEqual(self._blocked("", {"trust_ramp": 3}, merged=3), [])
+        self.assertEqual(self._blocked("", {"trust_ramp": "3"}, merged=9), ["trust ramp passed"])
 
 
 class TestFrontmatter(unittest.TestCase):

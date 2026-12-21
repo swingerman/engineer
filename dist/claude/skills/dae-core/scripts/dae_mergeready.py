@@ -17,6 +17,9 @@ import re
 import subprocess
 import sys
 
+import dae_advise
+import dae_diverse
+import dae_handoff
 import dae_prose
 import dae_resolve
 from dae_progress import CHECKPOINTS
@@ -82,6 +85,34 @@ def _gauntlet_cleared(feature_dir):
     return False
 
 
+def _merged_before(root, slug):
+    """Features other than `slug` already done on this checkout (= merged: ship writes done at merge)."""
+    return sum(1 for f in dae_handoff.project_status(root)
+               if f["status"] == "done" and f["feature"] != slug)
+
+
+def _guardrails(feature_dir, manifest, root):
+    """Rules that force a human on an all-green bar -> [(name, ok, detail)]. Fail-closed."""
+    try:
+        fm = dae_advise._frontmatter(os.path.join(feature_dir, "feature.md"))
+    except (OSError, dae_resolve.ManifestError) as e:
+        fm = None
+        why = "unreadable feature.md: %s" % e
+    out = []
+    flagged = fm is None or dae_diverse.charter_flagged(fm)
+    out.append(("not charter-flagged", not flagged, why if fm is None else "charter_flagged=%r" % fm.get("charter_flagged")))
+    # ponytail: `qualitative_surface: true` in feature.md is the machine form of "qualitative surface"
+    q = "true" if fm is None else str(fm.get("qualitative_surface", "false")).lower()
+    covered = _has_gauntlet_bar(feature_dir) and _gauntlet_cleared(feature_dir)
+    out.append(("qualitative surface has cleared gauntlet", q == "false" or covered,
+                "qualitative_surface=%r, gauntlet cleared=%s" % (q, covered)))
+    ramp = (manifest or {}).get("trust_ramp", 0)
+    merged = _merged_before(root, os.path.basename(os.path.normpath(feature_dir)))
+    out.append(("trust ramp passed", isinstance(ramp, int) and merged >= ramp,
+                "%d merged, manifest trust_ramp=%r" % (merged, ramp)))
+    return out
+
+
 def _pr_view(root, branch):
     """(data, error) from `gh pr view` for the branch; data is None on error."""
     if not branch:
@@ -135,6 +166,7 @@ def gather(feature_dir, final_cp=LAST_CP):
         dae_resolve.changed_paths(root))
     checks.append(("autonomy not low", autonomy != "low",
                    "effective autonomy=%r" % autonomy))
+    checks += _guardrails(feature_dir, result["manifest"] if result and result["valid"] else None, root)
     vm = _field(fm, "validation_method")
     checks.append(("validation_method default", not vm,
                    "non-default: %r" % vm if vm else "default"))
