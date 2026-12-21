@@ -13,13 +13,13 @@ The caller (harden / express) stages those plus the verify-app feature-map row a
 the in-repo session-summary entry, then makes the commit. merged_at is never
 written: it is unknowable before merge (the external tracker sync adds it).
 
-Refuses (exit 1, nothing written) when a full-lane feature lacks a complete CP7
-and CP8 handoff: "done" without a verify handoff is the merged-unverified gap,
-caught here instead of after the merge. `--lane express` has no numbered CPs
-(its deterministic gates are the verifier), so it skips that check.
+Refuses (exit 1, nothing written) when the feature lacks a complete CP7 and CP8
+handoff: "done" without a verify handoff is the merged-unverified gap, caught here
+instead of after the merge. The lane comes from feature.md only: an express feature
+has no numbered CPs, so its single `checkpoint: express` handoff stands in for both.
 
 Usage:
-  dae_ship.py <feature-dir> [--lane full|express]
+  dae_ship.py <feature-dir>
 Output: JSON {feature, written: [paths]}. Exit 1 refused, 2 bad dir, 3 usage.
 """
 import json
@@ -52,16 +52,15 @@ def set_progress(text, full_lane=True):
     return _HEADER + "\n\n" + text
 
 
-def ship(feature_dir, lane="full"):
+def ship(feature_dir):
     fm_path = os.path.join(feature_dir, "feature.md")
     if not os.path.isfile(fm_path):
         raise FileNotFoundError(fm_path)
-    full = lane != "express"
-    if full:
-        for cp in (7, 8):
-            ok, msg = dae_handoff.gate(feature_dir, through=cp)
-            if not ok:
-                raise ShipRefused("refusing done: %s" % msg)
+    for cp in (7, 8):
+        ok, msg = dae_handoff.gate(feature_dir, through=cp)
+        if not ok:
+            raise ShipRefused("refusing done: %s" % msg)
+    full = not dae_handoff.is_express(feature_dir)
 
     written = []
     with open(fm_path, encoding="utf-8") as f:
@@ -84,12 +83,14 @@ def ship(feature_dir, lane="full"):
 
 
 def main(argv):
-    if not argv or argv[0] in ("-h", "--help"):
+    if argv and argv[0] in ("-h", "--help"):
         print(__doc__)
         return 0
-    lane = argv[argv.index("--lane") + 1] if "--lane" in argv[1:] else "full"
+    if len(argv) != 1:
+        sys.stderr.write("usage: dae_ship.py <feature-dir>\n")
+        return 3
     try:
-        print(json.dumps(ship(argv[0], lane)))
+        print(json.dumps(ship(argv[0])))
     except ShipRefused as exc:
         sys.stderr.write("%s\n" % exc)
         return 1

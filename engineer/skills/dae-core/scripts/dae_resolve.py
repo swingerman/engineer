@@ -372,6 +372,9 @@ def validate_manifest(manifest):
     _check_enum(errors, manifest, "mutation", "scope", MUTATION_SCOPES)
     _check_enum(errors, manifest, "mutation", "cadence", MUTATION_CADENCES)
     _check_enum(errors, manifest, "mutation", "tool", MUTATION_TOOLS)
+    ramp = manifest.get("trust_ramp")
+    if ramp is not None and not (isinstance(ramp, int) and not isinstance(ramp, bool) and ramp >= 0):
+        errors.append("trust_ramp = %r -- must be a non-negative integer" % (ramp,))
     for key in ("max_mutants", "max_kill_rounds"):
         v = (manifest.get("mutation") or {}).get(key) if isinstance(manifest.get("mutation"), dict) else None
         if v is not None and not (isinstance(v, int) and not isinstance(v, bool) and v > 0):

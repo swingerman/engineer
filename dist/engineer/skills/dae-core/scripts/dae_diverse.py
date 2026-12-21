@@ -21,6 +21,11 @@ import sys
 from dae_delegable import load_frontmatter
 
 
+def charter_flagged(fm):
+    """False only when feature.md leaves `charter_flagged` unset or says false; anything else flags."""
+    return str(fm.get("charter_flagged", "false")).lower() != "false"
+
+
 def evaluate(fm):
     """Pure gate. fm: feature.md frontmatter dict → (bool, reason)."""
     size = str(fm.get("size", "")).upper()
@@ -31,7 +36,7 @@ def evaluate(fm):
         return False, "size %s — never diverse" % size
     if size in ("L", "XL"):
         return True, "size %s" % size
-    if str(fm.get("charter_flagged", "")).lower() == "true":
+    if charter_flagged(fm):
         return True, "charter-flagged"
     return False, "size %s, not charter-flagged" % (size or "unset")
 

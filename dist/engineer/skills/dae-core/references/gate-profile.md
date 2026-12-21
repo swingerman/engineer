@@ -114,13 +114,18 @@ cannot affirmatively confirm is a blocker → human.
   decision; it is **never** a size default (the size table tops out at `light`).
 - **`autonomy_level: low`** (incl. charter-capped) → human. Safety wins here too.
 - A **qualitative surface with no cleared gauntlet bar** → human. You cannot
-  auto-merge "does it feel right" without a bar.
+  auto-merge "does it feel right" without a bar. `feature.md` marks the surface
+  with `qualitative_surface: true`; `dae_mergeready` then needs a declared bar
+  that ended `stopped_by: clear`.
 - A **charter-flagged / high-blast-radius path** (payments, auth, data
-  migration, merge-triggers-prod-deploy) → human.
+  migration, merge-triggers-prod-deploy) → human. `dae_mergeready` blocks on
+  `charter_flagged` in `feature.md`, any value but `false`.
 - A **non-default `validation_method`** (canary, manual smoke, timed soak) is
   inherently human/time-based → human.
 - Optional **trust-ramp**: the first *K* merges on a project stay human before
-  `auto` engages (Bob's spot-checks).
+  `auto` engages (Bob's spot-checks). Set `trust_ramp: K` in the manifest (a
+  non-negative integer, default 0); `dae_mergeready` asks `gh` for merged PRs and
+  blocks until there are at least *K* (no `gh`, no answer: blocked).
 
 When it does auto-merge, it posts the readiness bar as the PR comment for the
 audit trail, and the human can always revert after the fact. GitHub branch

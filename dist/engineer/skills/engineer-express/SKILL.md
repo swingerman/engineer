@@ -55,7 +55,7 @@ Do the whole thing in one context. **No sub-agents, no inter-phase handoffs.**
    to `discover-acs`/`plan`, **keep the tracker row and branch**. Never downgrade
    silently.
 6. **Ship commit, then land** — before the PR, run
-   `${DAE_CORE}/scripts/dae_ship.py <feature-dir> --lane express`
+   `${DAE_CORE}/scripts/dae_ship.py <feature-dir>`
    and commit its writes (`feature.md status: done`, `progress.md`, roadmap
    `shipped`) plus any verify-app feature-map row and in-repo session-summary
    entry as the branch's last commit (`ship: <slug>`). Main then shows `done`
@@ -68,11 +68,11 @@ Do the whole thing in one context. **No sub-agents, no inter-phase handoffs.**
 ## Handoff
 
 Emit per `${DAE_CORE}/references/handoff-summary.md`. One handoff for
-the whole lane (not one per phase) — **`checkpoint: null`**: express is *off the
-numbered pipeline* (like `discuss`/`prototype`), so it carries no CP2→CP8 stop
-and its deterministic gates — not an independent LLM reviewer — are the verifier
-(the disjoint-verifier principle is satisfied by the scripts, and the numbered-
-pipeline completeness checks do not apply to an XS feature). `recommended_next`:
+the whole lane (not one per phase) — **`checkpoint: express`**: express has no
+CP2→CP8 stop, and its deterministic gates — not an independent LLM reviewer — are
+the verifier. `dae_handoff` and `dae_mergeready` accept this handoff, once complete,
+in place of CP7/CP8, and only when `feature.md` says `gate_profile.lane: express`;
+a full-lane feature cannot use it. `dae_ship` reads the lane from `feature.md`. `recommended_next`:
 "review the PR" (or auto-merge note if `verify: auto`). On escalation, the
 feature *joins* the numbered pipeline — emit `status: escalated` naming what
 tripped and pointing at `discover-acs` (CP2 onward).

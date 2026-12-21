@@ -21,6 +21,7 @@ import subprocess
 import sys
 
 import dae_advise
+import dae_delegable
 import dae_resolve
 
 # Checkpoints 0 (Onboard) and 1.5 (Ready) are human/feature-init gated — they
@@ -66,7 +67,7 @@ def parse_handoff(text):
     value lets callers report it explicitly instead of confusing it with absent.
     """
     rec = {"checkpoint": None, "status": None, "exit_criteria": [],
-           "skill": None, "agent_id": None, "real_run": None,
+           "skill": None, "agent_id": None, "real_run": None, "express": False,
            "harden_results": None, "crap_results": None}
     fm = dae_resolve.extract_frontmatter(text)
     if not fm:
@@ -78,6 +79,7 @@ def parse_handoff(text):
     if not isinstance(data, dict):
         return rec
     cp = data.get("checkpoint")
+    rec["express"] = cp == "express"  # the express lane's one handoff; gate() honours it only on that lane
     if cp is not None and cp not in ("", "null", "~"):
         rec["checkpoint"] = cp if isinstance(cp, (int, float)) else _num(str(cp))
     status = data.get("status")
@@ -433,12 +435,31 @@ def audit(feature_dir):
     }
 
 
+def is_express(feature_dir):
+    """True only when feature.md affirmatively says gate_profile.lane: express (unreadable = full)."""
+    fm = dae_delegable.load_frontmatter(feature_dir)
+    gp = fm.get("gate_profile") if isinstance(fm, dict) else None
+    if isinstance(gp, str):  # the docs' flow form `{front: auto, lane: express}` reaches us as text
+        return re.fullmatch(r"\{[^{}]*\blane:\s*express\s*(,[^{}]*)?\}", gp.strip()) is not None
+    return isinstance(gp, dict) and gp.get("lane") == "express"
+
+
+def _express_gate(feature_dir):
+    """The express lane has no CP7/CP8: its single complete handoff (`checkpoint: express`) is the gate."""
+    if any(r["express"] and _rec_complete(r) for _, r in _all_records(feature_dir)):
+        return True, "ok -- express handoff complete"
+    return False, "express lane: no complete handoff with `checkpoint: express`"
+
+
 def gate(feature_dir, through=None):
     """Return (ok, message). ok is False if a checkpoint <= `through` is not
     backed by a complete handoff, or any claimed-done checkpoint has no handoff,
     or any verification handoff shares agent_id with an author (CP5/CP6) handoff.
     NON_SKILL_CHECKPOINTS never count as gaps — they carry no skill handoff.
+    On the express lane, `through` 7 or 8 is met by the express handoff instead.
     """
+    if through in (7, 8) and is_express(feature_dir):
+        return _express_gate(feature_dir)
     a = audit(feature_dir)
     real_gaps = [g for g in a["gaps"] if g not in NON_SKILL_CHECKPOINTS]
     if real_gaps:

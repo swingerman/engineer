@@ -21,7 +21,7 @@ skill: <skill name>
 agent_id: <main | subagent-N | team-role | remote-session-id>
 started: <ISO timestamp>
 ended: <ISO timestamp>
-checkpoint: <number | null>          # the pipeline checkpoint addressed; null if off-pipeline
+checkpoint: <number | null | express>  # the pipeline checkpoint addressed; null if off-pipeline; `express` only from the express lane
 artifacts:                           # paths produced/changed; [] if none
   - features/NNN-<slug>/<file>
 exit_criteria:                       # required on checkpoint-advancing skills

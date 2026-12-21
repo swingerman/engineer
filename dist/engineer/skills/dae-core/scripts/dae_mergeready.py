@@ -17,6 +17,8 @@ import re
 import subprocess
 import sys
 
+import dae_advise
+import dae_diverse
 import dae_prose
 import dae_resolve
 from dae_progress import CHECKPOINTS
@@ -82,6 +84,39 @@ def _gauntlet_cleared(feature_dir):
     return False
 
 
+def _merged_prs(root, k):
+    """How many PRs GitHub shows merged in this repo, capped at k; -1 if gh cannot say (fail-closed).
+    VCS evidence, not feature.md status: a branch can edit those."""
+    try:
+        p = subprocess.run(["gh", "pr", "list", "--state", "merged", "--limit", str(max(k, 1)),
+                            "--json", "number"], cwd=root, capture_output=True, text=True)
+        return len(json.loads(p.stdout)) if p.returncode == 0 else -1
+    except (OSError, ValueError):
+        return -1
+
+
+def _guardrails(feature_dir, manifest, root):
+    """Rules that force a human on an all-green bar -> [(name, ok, detail)]. Fail-closed."""
+    try:
+        fm = dae_advise._frontmatter(os.path.join(feature_dir, "feature.md"))
+    except (OSError, dae_resolve.ManifestError) as e:
+        fm = None
+        why = "unreadable feature.md: %s" % e
+    out = []
+    flagged = fm is None or dae_diverse.charter_flagged(fm)
+    out.append(("not charter-flagged", not flagged, why if fm is None else "charter_flagged=%r" % fm.get("charter_flagged")))
+    # ponytail: `qualitative_surface: true` in feature.md is the machine form of "qualitative surface"
+    q = "true" if fm is None else str(fm.get("qualitative_surface", "false")).lower()
+    covered = _has_gauntlet_bar(feature_dir) and _gauntlet_cleared(feature_dir)
+    out.append(("qualitative surface has cleared gauntlet", q == "false" or covered,
+                "qualitative_surface=%r, gauntlet cleared=%s" % (q, covered)))
+    ramp = (manifest or {}).get("trust_ramp", 0)
+    merged = _merged_prs(root, ramp) if isinstance(ramp, int) and ramp > 0 else 0
+    out.append(("trust ramp passed", isinstance(ramp, int) and merged >= ramp,
+                "%d merged PRs, manifest trust_ramp=%r" % (merged, ramp)))
+    return out
+
+
 def _pr_view(root, branch):
     """(data, error) from `gh pr view` for the branch; data is None on error."""
     if not branch:
@@ -135,6 +170,7 @@ def gather(feature_dir, final_cp=LAST_CP):
         dae_resolve.changed_paths(root))
     checks.append(("autonomy not low", autonomy != "low",
                    "effective autonomy=%r" % autonomy))
+    checks += _guardrails(feature_dir, result["manifest"] if result and result["valid"] else None, root)
     vm = _field(fm, "validation_method")
     checks.append(("validation_method default", not vm,
                    "non-default: %r" % vm if vm else "default"))
