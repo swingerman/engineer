@@ -389,26 +389,28 @@ def ladder_check(rec, fix_dir):
     return errors, warnings
 
 
+def harden_check(rec, repo):
+    """(errors, warnings) from the one validator, dae_handoff.harden_errors. Fixes dated before
+    HARDEN_CUTOFF keep only the old floor as errors. Used by validate() and close_ready()."""
+    res = dae_resolve.resolve(repo)
+    return dae_handoff.harden_errors(
+        rec.get("harden_results"), rec, res["methodology_root"] if res else repo,
+        res["manifest"] if res and res["valid"] else None, fix=True,
+        legacy=(rec.get("slug") or "")[:10] < HARDEN_CUTOFF)
+
+
 def validate(rec, repo):
     """Full --validate: (errors, warnings). Regression evidence, commit order and the
     enforcement ladder are errors for fixes dated on/after REAL_RUN_CUTOFF, warnings
     for older in-flight ones. repo is the fix artifact's directory."""
     ladder, warnings = ladder_check(rec, repo)
     new = (evidence_errors(rec) or repro_order_errors(rec, repo)) + ladder
-    harden = []
-    if rec.get("status") == "closed":
-        res = dae_resolve.resolve(repo)
-        harden = dae_handoff.harden_errors(
-            rec.get("harden_results"), rec, res["methodology_root"] if res else repo,
-            res["manifest"] if res and res["valid"] else None, fix=True)
-    if (rec.get("slug") or "")[:10] < HARDEN_CUTOFF:
-        warnings = warnings + ["in-flight, dated before %s: %s" % (HARDEN_CUTOFF, e) for e in harden]
-    else:
-        new = new + harden
+    harden, hwarn = harden_check(rec, repo) if rec.get("status") == "closed" else ([], [])
+    warnings = warnings + ["in-flight, dated before %s: %s" % (HARDEN_CUTOFF, e) for e in hwarn]
     if (rec.get("slug") or "")[:10] < REAL_RUN_CUTOFF:
-        return validate_fix(rec), warnings + ["in-flight, dated before %s: %s" % (REAL_RUN_CUTOFF, e)
-                                              for e in new]
-    return validate_fix(rec) + new, warnings
+        return validate_fix(rec) + harden, warnings + ["in-flight, dated before %s: %s" % (
+            REAL_RUN_CUTOFF, e) for e in new]
+    return validate_fix(rec) + new + harden, warnings
 
 
 def validate_fix(rec):
@@ -602,11 +604,11 @@ def has_unresolved_blockers(rec):
     return False
 
 
-def close_ready(rec):
+def close_ready(rec, repo="."):
     """Combines all close-gate preconditions:
       - status is at least 'gap-analyzed' (i.e., reached gap analysis)
       - is_pin_confirmed(rec)
-      (hardening is checked at close by validate(), via dae_handoff.harden_errors)
+      - no harden_check(rec, repo) errors (same validator as --validate)
       - rec.gap_analysis is non-empty (even a single {category: none, ...} counts)
       - not has_unresolved_blockers(rec)
     """
@@ -626,6 +628,9 @@ def close_ready(rec):
 
     # pin confirmed
     if not is_pin_confirmed(rec):
+        return False
+
+    if harden_check(rec, repo)[0]:
         return False
 
     # gap_analysis non-empty

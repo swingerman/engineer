@@ -304,5 +304,20 @@ class GateRejectionScenarios(FixE2EBase):
         self.assertIn("user-blocking: no", closure)
 
 
+    def test_scenario_9_bug_line_mutation_gate_rejects(self):
+        """bug_line_mutation_confirmed=False blocks close_ready; flip it and it passes."""
+        rec = dae_fix.parse_fix(self._build_artifact(
+            slug="2026-05-25-null-deref", title="Null deref in profile"))
+        rec["feature_refs"] = ["077-profile"]
+        rec["pin_confirmation"] = _RED_PIN("077-profile", "profile.spec.md")
+        rec["harden_results"] = {"bug_line_mutation_confirmed": False,
+                                 "mutation_score": 0.88, "arch_check": "passed"}
+        rec["gap_analysis"] = [{"category": "none", "finding": "trivial"}]
+        rec["status"] = "gap-analyzed"
+        self.assertFalse(dae_fix.close_ready(rec))
+        rec["harden_results"]["bug_line_mutation_confirmed"] = True
+        self.assertTrue(dae_fix.close_ready(rec))
+
+
 if __name__ == "__main__":
     unittest.main()

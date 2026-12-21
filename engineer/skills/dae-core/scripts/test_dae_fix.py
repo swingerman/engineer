@@ -487,6 +487,25 @@ class TestCloseReady(unittest.TestCase):
         }
         self.assertFalse(dae_fix.close_ready(rec))
 
+    def test_close_ready_rejects_not_hardened(self):
+        """Old floor stays a hard error for pre-cutoff fixes."""
+        rec = {
+            "slug": "2026-05-15-test",
+            "status": "gap-analyzed",
+            "feature_refs": ["auth-module"],
+            "pin_confirmation": {"feature_refs": [
+                {"feature": "auth-module", "red_run": {"result": "red"}}]},
+            "gap_analysis": [{"category": "none"}],
+            "followups": [],
+        }
+        good = {"bug_line_mutation_confirmed": True, "mutation_score": 0.95, "arch_check": "passed"}
+        self.assertTrue(dae_fix.close_ready(dict(rec, harden_results=good)))
+        for k, bad in (("bug_line_mutation_confirmed", False), ("mutation_score", None),
+                       ("arch_check", None)):
+            self.assertFalse(dae_fix.close_ready(dict(rec, harden_results=dict(good, **{k: bad}))), k)
+        self.assertTrue(dae_fix.close_ready(dict(rec, harden_results=dict(good, mutation_score={"skipped": "x"}))))
+        self.assertFalse(dae_fix.close_ready(rec))
+
     def test_close_ready_rejects_empty_gap_analysis(self):
         """Scenario 16d: rejects gap_analysis empty"""
         rec = {

@@ -588,3 +588,34 @@ class HardenGateTests(unittest.TestCase):
         self.assertTrue(harden(dict(rec, harden_results=self._hr(
             rows=self._rows(introversion=("recommend", True)), bug_line_mutation_confirmed=True))))
         self.assertFalse(hasattr(dae_fix, "is_hardened"))
+
+    def test_close_ready_and_validate_agree(self):
+        import dae_fix
+        self._project(level="high")
+        fixes = os.path.join(self.root, "fixes")
+        os.makedirs(fixes)
+        rec = {"slug": "2026-12-22-x", "title": "X", "status": "gap-analyzed", "severity": "high",
+               "blocks_user": False, "feature_refs": ["f"], "gap_analysis": [{"category": "none"}],
+               "pin_confirmation": {"feature_refs": [{"feature": "f", "red_run": {"result": "red"}}]},
+               "followups": []}
+        for hr, ready in ((None, False), (self._hr(), False),
+                          (self._hr(bug_line_mutation_confirmed=True), True)):
+            r = dict(rec, harden_results=hr)
+            errs = dae_fix.validate(dict(r, status="closed"), fixes)[0]
+            self.assertEqual(dae_fix.close_ready(r, fixes), ready)
+            self.assertEqual(not any("harden_results" in e for e in errs), ready)
+
+    def test_old_fix_keeps_floor_and_warns_on_new_rules(self):
+        import dae_fix
+        self._project()
+        fixes = os.path.join(self.root, "fixes")
+        os.makedirs(fixes)
+        rec = {"slug": "2026-12-20-x", "title": "X", "status": "closed", "severity": "high",
+               "blocks_user": False}
+        floor = {"bug_line_mutation_confirmed": True, "mutation_score": 90, "arch_check": "ok"}
+        errs, warns = dae_fix.validate(dict(rec, harden_results=floor), fixes)
+        self.assertFalse([e for e in errs if "harden_results" in e])
+        self.assertTrue([w for w in warns if "advisor.rows" in w])
+        for k in floor:
+            errs, _ = dae_fix.validate(dict(rec, harden_results=dict(floor, **{k: None})), fixes)
+            self.assertTrue([e for e in errs if k in e], k)

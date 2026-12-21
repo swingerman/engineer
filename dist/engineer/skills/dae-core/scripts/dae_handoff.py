@@ -188,13 +188,25 @@ HARDEN_TOOLS = {"introversion": _intro_errors, "mutation": lambda *a: _mutation_
 ROW_TOOLS = {**HARDEN_TOOLS, "refine": None, "crap": None, "arch": None}
 
 
-def harden_errors(hr, rec, root, manifest, fix=False):
-    """Errors in a harden_results block; [] = every selected row has a checked result.
+def harden_errors(hr, rec, root, manifest, fix=False, legacy=False):
+    """(errors, warnings) for a harden_results block; no errors = every selected row has a checked result.
 
     Fails closed: anything malformed is an error naming its field. `rec` is the
     feature/fix frontmatter (for effective_autonomy), `manifest` None if invalid.
-    `fix` adds the fix-only bug-line gate.
+    `fix` adds the fix-only bug-line gate. `legacy` (a fix dated before HARDEN_CUTOFF): only the
+    old floor (bug-line gate, mutation_score and arch_check recorded) is an error; the rest warns.
     """
+    if legacy:
+        hr = hr if isinstance(hr, dict) else {}
+        floor = ["harden_results.%s must be recorded" % k for k in ("mutation_score", "arch_check")
+                 if hr.get(k) is None]
+        if hr.get("bug_line_mutation_confirmed") is not True:
+            floor.append("harden_results.bug_line_mutation_confirmed must be true")
+        return floor, harden_errors(hr, rec, root, manifest, fix)[0]
+    return _harden_errors(hr, rec, root, manifest, fix), []
+
+
+def _harden_errors(hr, rec, root, manifest, fix):
     if not isinstance(hr, dict):
         return ["harden_results is missing or not a mapping"]
     adv = hr.get("advisor")
@@ -294,7 +306,7 @@ def harden_gap(feature_dir, rec):
             fm = dae_resolve.read_manifest(dae_resolve.extract_frontmatter(f.read()) or "")
     except (OSError, dae_resolve.ManifestError):
         fm = {}
-    errs = harden_errors(rec["harden_results"], fm, root, manifest)
+    errs = harden_errors(rec["harden_results"], fm, root, manifest)[0]
     return "; ".join(errs) or None
 
 
