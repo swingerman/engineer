@@ -48,7 +48,7 @@ ROADMAP_TYPES = {"local", "notion", "confluence", "gdoc",
 # The `other` host must declare which channel DAE drives it through.
 ROADMAP_OTHER_ACCESS = {"mcp", "cli", "api"}
 AUTONOMY_LEVELS = {"low", "medium", "high"}
-MUTATION_SCOPES = {"changed_files", "changed_module", "full"}
+MUTATION_SCOPES = {"changed_functions", "all"}
 MUTATION_TOOLS = dae_mutool.MUTATION_TOOLS
 MUTATION_CADENCES = {"per_pr", "per_merge", "per_release", "on_demand"}
 HARDEN_REQUIRED_VALUES = {True, False}
@@ -369,6 +369,10 @@ def validate_manifest(manifest):
     _check_enum(errors, manifest, "mutation", "scope", MUTATION_SCOPES)
     _check_enum(errors, manifest, "mutation", "cadence", MUTATION_CADENCES)
     _check_enum(errors, manifest, "mutation", "tool", MUTATION_TOOLS)
+    for key in ("max_mutants", "max_kill_rounds"):
+        v = (manifest.get("mutation") or {}).get(key) if isinstance(manifest.get("mutation"), dict) else None
+        if v is not None and not (isinstance(v, int) and not isinstance(v, bool) and v > 0):
+            errors.append("mutation.%s = %r -- must be a positive integer" % (key, v))
     _check_enum(errors, manifest, "harden", "required", HARDEN_REQUIRED_VALUES)
     mutation = manifest.get("mutation")
     if isinstance(mutation, dict) and "default_per_feature" in mutation:

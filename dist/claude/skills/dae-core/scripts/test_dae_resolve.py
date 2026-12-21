@@ -47,7 +47,7 @@ quality_thresholds:
   mutation_score_min: 70
 
 mutation:
-  scope: changed_files
+  scope: changed_functions
   cadence: on_demand
 
 harden:

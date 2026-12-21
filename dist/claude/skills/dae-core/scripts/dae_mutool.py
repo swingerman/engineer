@@ -57,8 +57,11 @@ def record(root):
     if _manifest(root).get("mutation", {}).get("tool"):
         return
     path = _manifest_path(root)
-    with open(path) as f:
-        lines = f.read().split("\n")
+    try:
+        with open(path) as f:
+            lines = f.read().split("\n")
+    except FileNotFoundError:
+        raise SystemExit("%s not found -- run /engineer.onboard first" % path)
     line = "  tool: " + detect(root)
     for i, l in enumerate(lines):
         if l.rstrip() == "mutation:":

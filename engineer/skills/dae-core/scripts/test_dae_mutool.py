@@ -54,6 +54,11 @@ class RecordTests(unittest.TestCase):
         dae_mutool.record(root)
         self.assertEqual(dae_mutool.resolve(root), {"tool": "cargo-mutants", "build": False})
 
+    def test_record_without_manifest_fails_clearly(self):
+        with self.assertRaises(SystemExit) as c:
+            dae_mutool.record(_root("Cargo.toml"))
+        self.assertIn("onboard", str(c.exception))
+
     def test_record_adds_section_when_missing(self):
         root = self._project("tracker:\n  type: local\n", "go.mod")
         dae_mutool.record(root)

@@ -8,11 +8,11 @@ language-agnostic half of Differential Mutation Testing — the project's custom
 mutation tool supplies function extraction, hashing, and execution.
 
 Usage:
-  dae_mutmap.py select <manifest> <hashes-feed>         function IDs to mutate
-  dae_mutmap.py select --full <manifest> <hashes-feed>  force ALL (cold rebuild)
+  dae_mutmap.py select <manifest> <hashes-feed> --only <id>...|ALL  function IDs to mutate
   dae_mutmap.py update <manifest> <hashes-feed> <results-feed>  rewrite manifest
 
-select prints one function ID per line, or the token ALL.
+select prints one function ID per line, never ALL. --only is required: pass the output of
+`dae_mutbudget.py scope` (ids, or ALL when mutation.scope is all).
 """
 import json
 import sys
@@ -29,23 +29,28 @@ def _read_json(path):
         return None
 
 
-def select(manifest, hashes_feed, full=False):
-    """Return the list of function IDs to mutate, or the string "ALL".
+def select(manifest, hashes_feed, only):
+    """Return the sorted function IDs to mutate. Never the token ALL.
 
     manifest     - the parsed mutation-manifest.json, or None if absent
     hashes_feed  - {"rules_hash": str,
                     "functions": {id: {"code_hash": .., "tests_hash": ..}}}
-    full         - True forces ALL (cold rebuild)
+    only         - the ids from `dae_mutbudget.py scope`, or the string "ALL"
+                   (what scope prints under `mutation.scope: all`). Required:
+                   there is no way to select without a scope.
+    A missing or stale manifest means nothing is cached, so every in-scope
+    function is returned.
     """
-    if full or manifest is None:
-        return "ALL"
-    if manifest.get("manifest_version") != MANIFEST_VERSION:
-        return "ALL"
-    if manifest.get("rules_hash") != hashes_feed.get("rules_hash"):
-        return "ALL"
+    fns = hashes_feed.get("functions", {})
+    if only != "ALL":
+        fns = {k: v for k, v in fns.items() if k in only}
+    if (manifest is None
+            or manifest.get("manifest_version") != MANIFEST_VERSION
+            or manifest.get("rules_hash") != hashes_feed.get("rules_hash")):
+        return sorted(fns)
     cached = manifest.get("functions", {})
     selected = []
-    for fid, h in hashes_feed.get("functions", {}).items():
+    for fid, h in fns.items():
         prev = cached.get(fid)
         if (prev is None
                 or prev.get("code_hash") != h.get("code_hash")
@@ -135,18 +140,17 @@ def main(argv):
         print(__doc__)
         return 0
     mode, rest = argv[0], argv[1:]
-    full = "--full" in rest
-    rest = [a for a in rest if a != "--full"]
+    only = None
+    if "--only" in rest:
+        i = rest.index("--only")
+        only, rest = rest[i + 1:], rest[:i]
+        only = "ALL" if only == ["ALL"] else set(only)
     if mode == "select":
-        if len(rest) < 2:
-            print("usage: dae_mutmap.py select [--full] <manifest> <hashes-feed>")
+        if len(rest) < 2 or only is None:
+            print("usage: dae_mutmap.py select <manifest> <hashes-feed> --only <id>...|ALL")
             return 2
-        result = select(_read_json(rest[0]), _read_json(rest[1]) or {}, full=full)
-        if result == "ALL":
-            print("ALL")
-        else:
-            for fid in result:
-                print(fid)
+        for fid in select(_read_json(rest[0]), _read_json(rest[1]) or {}, only):
+            print(fid)
         return 0
     if mode == "update":
         if len(rest) < 3:

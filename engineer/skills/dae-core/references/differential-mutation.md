@@ -58,8 +58,9 @@ The custom tool supplies function extraction, hashing, and mutation execution
 (language-specific). `dae_mutmap.py` owns the manifest format and the decision
 logic (generic). Run `dae_mutmap.py --help` for the CLI.
 
-- **`select <manifest> <hashes-feed>`** — prints the function IDs to mutate, one
-  per line, or the token `ALL`. `--full` forces `ALL`.
+- **`select <manifest> <hashes-feed> --only <ids>|ALL`** — prints the function IDs to
+  mutate, one per line, never `ALL`. `--only` is required: pass the output of
+  `dae_mutbudget.py scope`. A missing or stale manifest returns every in-scope id.
 - **`update <manifest> <hashes-feed> <results-feed>`** — rewrites the manifest:
   fresh entries for re-mutated functions, cached entries for skipped ones,
   orphaned IDs pruned. Serialization is deterministic — function IDs sorted,
