@@ -22,5 +22,24 @@
     "tdd"
   ],
   "homepage": "https://github.com/swingerman/engineer",
-  "skills": "./skills/"
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Engineer (DAE)",
+    "shortDescription": "Spec-driven agentic SDLC",
+    "longDescription": "Disciplined Agentic Engineering: an agentic SDLC as 30 skills, from idea to hardened PR. A checkpoint pipeline (acceptance criteria, spec, plan, implement, verify, harden), ATDD with mutation testing, and CRAP change-risk analysis, backed by stdlib-only Python guardrail scripts. Skills only on Codex: the Claude Code mods and role agents are not included. Needs python3.",
+    "developerName": "Miklos Szanyi",
+    "category": "Developer Tools",
+    "capabilities": [
+      "Plan features",
+      "Write specs",
+      "Run quality gates"
+    ],
+    "websiteURL": "https://github.com/swingerman/engineer",
+    "defaultPrompt": [
+      "Onboard this project with engineer-onboard.",
+      "What should I work on next? Use engineer-next."
+    ],
+    "composerIcon": "./assets/composer-icon.png",
+    "logo": "./assets/logo.png"
+  }
 }

@@ -5,6 +5,7 @@ plugin.json is the only hand-edited manifest; the version lives there alone.
   sync_manifests.py          write generated manifests
   sync_manifests.py --check  fail if any differs, or a skill breaks the agentskills.io rules
   sync_manifests.py --tag vX fail unless the release tag equals the plugin version
+  sync_manifests.py --zip F  also write the OpenAI plugin-portal ZIP to F
 New harness = one function added to TARGETS (its packaging task).
 
 Non-Claude hosts have no `engineer:` namespace, so bare skill names (`plan`, `next`, `fix`) would collide
@@ -48,7 +49,40 @@ def claude_marketplace(p):
 def codex_plugin(p):
     """Skills-only: no hooks, mods, commands, agents; Claude-only keys dropped."""
     keep = ("name", "version", "description", "author", "repository", "license", "keywords")
-    return {**{k: p[k] for k in keep}, "homepage": p["repository"], "skills": "./skills/"}
+    return {**{k: p[k] for k in keep}, "homepage": p["repository"], "skills": "./skills/", "interface": {
+        # Limits are OpenAI's public-submission limits: displayName and shortDescription <= 30 characters.
+        "displayName": "Engineer (DAE)",
+        "shortDescription": "Spec-driven agentic SDLC",
+        "longDescription": (
+            "Disciplined Agentic Engineering: an agentic SDLC as 30 skills, from idea to hardened PR. "
+            "A checkpoint pipeline (acceptance criteria, spec, plan, implement, verify, harden), ATDD with "
+            "mutation testing, and CRAP change-risk analysis, backed by stdlib-only Python guardrail scripts. "
+            "Skills only on Codex: the Claude Code mods and role agents are not included. Needs python3."),
+        "developerName": p["author"]["name"],
+        "category": "Developer Tools",
+        "capabilities": ["Plan features", "Write specs", "Run quality gates"],
+        "websiteURL": p["repository"],
+        "defaultPrompt": ["Onboard this project with engineer-onboard.", "What should I work on next? Use engineer-next."],
+        "composerIcon": "./assets/composer-icon.png",
+        "logo": "./assets/logo.png",
+    }}
+
+
+def openai_assets():
+    """{path under ROOT: (bytes, mode)}: the icons the Codex manifest points at, copied from assets/icon/."""
+    return {f"{DIST}/assets/{name}.png": ((ROOT / f"assets/icon/icon-{size}.png").read_bytes(), 0o644)
+            for name, size in (("composer-icon", 256), ("logo", 512))}
+
+
+def openai_zip(out):
+    """The OpenAI plugin-portal upload: the Codex layout of dist/engineer, no other harness's manifests."""
+    import zipfile
+    base = ROOT / DIST
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for f in sorted(base.rglob("*")):
+            rel = f.relative_to(base)
+            if f.is_file() and rel.parts[0] != ".cursor-plugin" and not f.name.startswith("test_"):
+                z.write(f, rel.as_posix())
 
 
 def codex_marketplace(p):
@@ -177,8 +211,8 @@ def main(argv):
         else:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(out)
-    tree = {**prefixed_tree(), **claude_directory_tree(p)}
-    roots = [ROOT / DIST / "skills", ROOT / "dist/claude"]
+    tree = {**prefixed_tree(), **claude_directory_tree(p), **openai_assets()}
+    roots = [ROOT / DIST / "skills", ROOT / DIST / "assets", ROOT / "dist/claude"]
     if check:
         have = {str(f.relative_to(ROOT)) for r in roots if r.exists() for f in r.rglob("*") if f.is_file()}
         bad += [f"{r} is stale: run scripts/sync_manifests.py" for r, b in tree.items()
@@ -191,6 +225,8 @@ def main(argv):
             (ROOT / r).parent.mkdir(parents=True, exist_ok=True)
             (ROOT / r).write_bytes(b)
             (ROOT / r).chmod(mode)
+    if "--zip" in argv:
+        openai_zip(argv[argv.index("--zip") + 1])
     if bad:
         sys.exit("\n".join(bad))
 
