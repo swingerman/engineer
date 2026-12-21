@@ -43,22 +43,17 @@ Run mutation testing **after both test streams are green**:
 This is Phase 6 in the team-based ATDD workflow, or a standalone
 quality check at any point during development.
 
-## Approach: Custom Mutation Tool (Preferred)
+## Approach: Framework by Default, Custom by Opt-in
 
-The preferred approach is to **build a custom mutation tool** for the
-project. This follows the methodology Uncle Bob developed for
-[empire-2025](https://github.com/unclebob/empire-2025/blob/master/docs/plans/2026-02-21-mutation-testing.md)
-— a project-specific tool that walks the AST/source tree, applies one
-mutation at a time, runs targeted tests, and reports survivors.
-
-### Why Custom is Preferred
-
-- **Tight integration** with the project's test runner and source structure
-- **Targeted execution** — run only the tests affected by each mutation
-- **Language-agnostic** — works for any language, including those without
-  established mutation frameworks
-- **No external dependencies** — the tool lives in the project
-- **AST-level precision** — understands the language's constructs natively
+The tool comes only from running `${DAE_CORE}/scripts/dae_mutool.py resolve <root>`
+(manifest `mutation.tool` wins, even in a polyglot repo; else the detected
+framework; else `custom`). Never choose it by hand. A supported language uses its framework in incremental mode with
+no tool-building step. A custom tool is built only when
+`manifest.mutation.tool: custom` or the language has no framework. It follows
+the methodology Uncle Bob developed for
+[empire-2025](https://github.com/unclebob/empire-2025/blob/master/docs/plans/2026-02-21-mutation-testing.md).
+It is built once into `mutation-tool/`, committed, and reused — build only when
+`resolve` prints `"build": true`.
 
 ### Architecture (4 modules)
 
@@ -87,10 +82,9 @@ mutation at a time, runs targeted tests, and reports survivors.
 For the full architecture and detailed reference, see
 `references/frameworks.md`.
 
-## Alternative: Existing Frameworks
+## Frameworks (default)
 
-When speed of setup is more important than tight integration, use an
-established mutation framework as a secondary option:
+Run in incremental mode.
 
 | Language | Framework |
 |----------|-----------|
@@ -155,13 +149,13 @@ high-confidence vacuous test — prioritise it in Step 4.
 If no mutation tool is configured:
 
 1. Detect the project language from source files and build config
-2. **Preferred:** Build a custom mutation tool following the 4-module
-   architecture (mutations, runner, core, hashing/selection). Use TDD to build
-   the tool itself.
-3. **Alternative:** Install an existing framework if rapid setup is needed
-4. Configure to target source directories and exclude test/spec/generated files
-5. Exclude `.build/` (generated tests and IR) and the `acceptance/` pipeline code from mutation
-6. Enable differential mutation testing — the custom tool's hashing/selection
+2. Run `dae_mutool.py resolve <root>` and log its output. Framework → install and configure it. Custom
+   with `"build": true` → build it once following the 4-module architecture
+   (mutations, runner, core, hashing/selection) with TDD, under `mutation-tool/`,
+   and commit it. `"build": false` → reuse it; never rebuild.
+3. Configure to target source directories and exclude test/spec/generated files
+4. Exclude `.build/` (generated tests and IR) and the `acceptance/` pipeline code from mutation
+5. Enable differential mutation testing — the custom tool's hashing/selection
    module, or the framework's native incremental flag (see the Differential
    Mutation Testing section)
 

@@ -35,6 +35,8 @@ import os
 import re
 import sys
 
+import dae_mutool
+
 KNOWN_METHODOLOGY_VERSIONS = {"0.1", "0.2"}
 TRACKER_TYPES = {"notion", "github-projects", "linear", "jira", "local"}
 # The roadmap is the strategic feature-list altitude (see references/roadmap.md).
@@ -47,6 +49,7 @@ ROADMAP_TYPES = {"local", "notion", "confluence", "gdoc",
 ROADMAP_OTHER_ACCESS = {"mcp", "cli", "api"}
 AUTONOMY_LEVELS = {"low", "medium", "high"}
 MUTATION_SCOPES = {"changed_files", "changed_module", "full"}
+MUTATION_TOOLS = dae_mutool.MUTATION_TOOLS
 MUTATION_CADENCES = {"per_pr", "per_merge", "per_release", "on_demand"}
 HARDEN_REQUIRED_VALUES = {True, False}
 AGENTIC_SUMMARY_FORMATS = {"markdown"}
@@ -365,6 +368,7 @@ def validate_manifest(manifest):
     _check_enum(errors, manifest, "tracker", "type", TRACKER_TYPES)
     _check_enum(errors, manifest, "mutation", "scope", MUTATION_SCOPES)
     _check_enum(errors, manifest, "mutation", "cadence", MUTATION_CADENCES)
+    _check_enum(errors, manifest, "mutation", "tool", MUTATION_TOOLS)
     _check_enum(errors, manifest, "harden", "required", HARDEN_REQUIRED_VALUES)
     mutation = manifest.get("mutation")
     if isinstance(mutation, dict) and "default_per_feature" in mutation:

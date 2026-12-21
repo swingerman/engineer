@@ -1,6 +1,6 @@
 ---
 name: mutate
-description: Run mutation testing to verify test quality. Builds a custom mutation tool or uses an existing framework, runs mutations, and reports the mutation score with surviving mutants.
+description: Run mutation testing to verify test quality. Uses the language's mutation framework (a committed custom tool only when the manifest opts in), runs mutations, and reports the mutation score with surviving mutants.
 arguments:
   - name: ARGUMENTS
     description: Optional target path or flags (e.g., "src/auth/" to mutate only auth module)
@@ -16,14 +16,9 @@ Run mutation testing on this project.
    - Run acceptance tests if a pipeline exists (`./run-acceptance-tests.sh`)
    - If either fails, report the failure and stop — do not mutate against a red baseline
 
-2. Detect the project language and check if a mutation tool exists in the project.
-   - **Preferred:** Build a custom mutation tool using TDD — a project-specific
-     module that walks the AST, applies mutations one at a time, runs targeted
-     tests, and reports survivors. See the `atdd-mutate` skill for the 4-module
-     architecture (mutations, runner, core, hashing/selection) and mutation
-     categories.
-   - **Alternative:** If the user requests a faster setup, install an existing
-     framework (Stryker, mutmut, PIT, etc. — see the `atdd-mutate` skill).
+2. Run `dae_mutool.py resolve <root>` (see the `atdd-mutate` skill) and log its output. Use the framework
+   it names, incrementally. Build a custom tool only if it says `"build": true`;
+   it is built once, committed under `mutation-tool/`, and reused.
 
 3. Configure the tool to:
    - Target source code only (not tests, specs, generated files, or pipeline code)

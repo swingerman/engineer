@@ -202,6 +202,13 @@ class TestValidation(unittest.TestCase):
         errors, _ = dr.validate_manifest(m)
         self.assertTrue(any("harden.required" in e for e in errors))
 
+    def test_mutation_tool_enum(self):
+        for tool, ok in (("stryker", True), ("custom", True), ("bogus", False)):
+            m = dr.read_manifest(VALID_MANIFEST)
+            m["mutation"]["tool"] = tool
+            errors, _ = dr.validate_manifest(m)
+            self.assertEqual(any("mutation.tool" in e for e in errors), not ok, tool)
+
     def test_retired_mutation_default_warns(self):
         m = dr.read_manifest(VALID_MANIFEST)
         m["mutation"]["default_per_feature"] = "required"
