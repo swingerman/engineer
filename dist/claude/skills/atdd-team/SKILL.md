@@ -49,7 +49,7 @@ Each phase is run by a fresh agent invocation scoped to that phase, then ended.
 | `reviewer` | spec-guardian agent | 2 Spec Review |
 | `implementer` | atdd impl, pipeline-builder | 3 Pipeline Gen, 4 Implementation |
 | `refiner` | the engineer plugin's `refine` skill | 5 Refine |
-| `architect` | consistency-check, crap-analyzer, atdd-mutate | 6 Verify & Harden |
+| `architect` | consistency-check, crap-analyzer | 6 Verify |
 
 The **team lead** (the orchestrating agent or user) owns the workflow, approves
 all work, enforces discipline, and verifies the `agent_id` independence binding.
@@ -197,19 +197,18 @@ charter filter applied to every proposal.
 
 For the detailed prompt template, see `references/prompts.md` — Phase 5.
 
-### Phase 6 — Verify & Harden
+### Phase 6 — Verify
 
 **Assign to:** a fresh `architect` agent — `agent_id` MUST differ from the
 implementer's and the refiner's.
 
-Independent verification and hardening:
+Independent verification:
 1. `consistency-check` — artifacts agree
 2. `crap-analyzer` — CRAP + coverage (Checkpoint 7)
-3. mutation testing — **driven by the charter's mutation policy**, not agent
-   discretion. If the charter mandates mutation, it runs; the architect does
-   not get to skip it because it is slow. (Checkpoint 8)
 
-**Gate:** Checkpoints 7 + 8 exit criteria met.
+Mutation does not run here. `/engineer.harden` (CP8) is the only place it runs.
+
+**Gate:** Checkpoint 7 exit criteria met.
 
 For the detailed prompt template, see `references/prompts.md` — Phase 6.
 

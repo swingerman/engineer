@@ -20,6 +20,7 @@ import re
 import subprocess
 import sys
 
+import dae_advise
 import dae_resolve
 
 # Checkpoints 0 (Onboard) and 1.5 (Ready) are human/feature-init gated — they
@@ -66,7 +67,7 @@ def parse_handoff(text):
     """
     rec = {"checkpoint": None, "status": None, "exit_criteria": [],
            "skill": None, "agent_id": None, "real_run": None,
-           "harden_results": None}
+           "harden_results": None, "crap_results": None}
     fm = dae_resolve.extract_frontmatter(text)
     if not fm:
         return rec
@@ -88,6 +89,7 @@ def parse_handoff(text):
     real_run = data.get("real_run")
     rec["real_run"] = real_run if isinstance(real_run, dict) else None
     rec["harden_results"] = data.get("harden_results")  # raw: harden_errors checks it
+    rec["crap_results"] = data.get("crap_results")
     raw_criteria = data.get("exit_criteria")
     if isinstance(raw_criteria, list):
         for entry in raw_criteria:
@@ -200,12 +202,12 @@ HARDEN_TOOLS = {"introversion": _intro_errors, "mutation": lambda *a: _mutation_
 ROW_TOOLS = {**HARDEN_TOOLS, "refine": None, "crap": None, "arch": None}
 
 
-def harden_errors(hr, rec, root, manifest, fix=False, legacy=False):
+def harden_errors(hr, rec, root, manifest, fix=False, legacy=False, crap=None):
     """(errors, warnings) for a harden_results block; no errors = every selected row has a checked result.
 
     Fails closed: anything malformed is an error naming its field. `rec` is the
     feature/fix frontmatter (for effective_autonomy), `manifest` None if invalid.
-    `fix` adds the fix-only bug-line gate. `legacy` (a fix dated before HARDEN_CUTOFF): only the
+    `crap` is the CP7 crap_results (a forcing signal for expensive rows). `fix` adds the fix-only bug-line gate. `legacy` (a fix dated before HARDEN_CUTOFF): only the
     old floor (bug-line gate, mutation_score and arch_check recorded) is an error; the rest warns.
     """
     if legacy:
@@ -214,11 +216,11 @@ def harden_errors(hr, rec, root, manifest, fix=False, legacy=False):
                  if hr.get(k) is None]
         if hr.get("bug_line_mutation_confirmed") is not True:
             floor.append("harden_results.bug_line_mutation_confirmed must be true")
-        return floor, harden_errors(hr, rec, root, manifest, fix)[0]
-    return _harden_errors(hr, rec, root, manifest, fix), []
+        return floor, harden_errors(hr, rec, root, manifest, fix, crap=crap)[0]
+    return _harden_errors(hr, rec, root, manifest, fix, crap), []
 
 
-def _harden_errors(hr, rec, root, manifest, fix):
+def _harden_errors(hr, rec, root, manifest, fix, crap):
     if not isinstance(hr, dict):
         return ["harden_results is missing or not a mapping"]
     adv = hr.get("advisor")
@@ -228,9 +230,9 @@ def _harden_errors(hr, rec, root, manifest, fix):
     errs = []
     for i, r in enumerate(rows):
         if not (isinstance(r, dict) and isinstance(r.get("tool"), str)
-                and r.get("verdict") in ("recommend", "skip") and isinstance(r.get("selected"), bool)):
+                and r.get("verdict") in ("recommend", "consider", "skip") and isinstance(r.get("selected"), bool)):
             errs.append("harden_results.advisor.rows[%d] needs tool (str), verdict "
-                        "(recommend|skip), selected (bool)" % i)
+                        "(recommend|consider|skip), selected (bool)" % i)
         elif r["tool"] not in ROW_TOOLS:
             errs.append("harden_results.advisor.rows[%d].tool %r is not one of %s"
                         % (i, r["tool"], sorted(ROW_TOOLS)))
@@ -245,7 +247,26 @@ def _harden_errors(hr, rec, root, manifest, fix):
     if by == "advisor" and level != "high":
         errs.append("harden_results.advisor.decided_by: advisor needs effective autonomy "
                     "high (is %s); the human must decide" % level)
+    forced = dae_advise.forcing(rec, manifest, crap)
+    done = dae_advise.scored(hr, root)  # mutation already scored on this commit
     for r in rows:
+        exp = r["tool"] in dae_advise.EXPENSIVE
+        if r["verdict"] == "recommend" and exp and not forced:
+            errs.append("harden_results.advisor.rows: %s is recommend with no forcing signal "
+                        "(size L/XL, charter_flagged, CRAP offenders, harden.required): "
+                        "it must be consider" % r["tool"])
+        reason = r.get("override_reason")
+        if r["verdict"] != "recommend" and exp and forced and not (
+                by == "human" and isinstance(reason, str) and reason.strip()):
+            if r["tool"] == "mutation" and done:  # skipped because done: held to the same checks as a run
+                errs += HARDEN_TOOLS["mutation"](hr, root, manifest, r) if not r["selected"] else []
+            else:
+                errs.append("harden_results.advisor.rows: %s is %s but forced (%s): it must be "
+                            "recommend unless decided_by: human and the row has an override_reason"
+                            % (r["tool"], r["verdict"], "; ".join(forced)))
+        if r["verdict"] == "consider" and r["selected"] and by == "advisor":
+            errs.append("harden_results.advisor.rows: consider %s is selected by the advisor; "
+                        "only a human selects a consider row" % r["tool"])
         if r["verdict"] == "recommend" and not r["selected"] and (level == "high" or by != "human"):
             errs.append("harden_results.advisor.rows: recommended %s is not selected; only a "
                         "human may deselect it, and not at autonomy high" % r["tool"])
@@ -312,13 +333,14 @@ def harden_gap(feature_dir, rec):
     res = dae_resolve.resolve(feature_dir)
     root = res["methodology_root"] if res else os.path.abspath(feature_dir)
     manifest = res["manifest"] if res and res["valid"] else None
-    path = os.path.join(feature_dir, "feature.md")
     try:
-        with open(path, encoding="utf-8") as f:
-            fm = dae_resolve.read_manifest(dae_resolve.extract_frontmatter(f.read()) or "")
-    except (OSError, dae_resolve.ManifestError):
-        fm = {}
-    errs = harden_errors(rec["harden_results"], fm, root, manifest)[0]
+        fm = dae_advise._frontmatter(os.path.join(feature_dir, "feature.md"))
+        if not isinstance(fm, dict):
+            raise dae_resolve.ManifestError("not a mapping")
+    except (OSError, dae_resolve.ManifestError) as e:
+        return "feature.md unreadable: %s" % e
+    errs = harden_errors(rec["harden_results"], fm, root, manifest,
+                         crap=dae_advise.handoff_results(feature_dir)[1])[0]
     return "; ".join(errs) or None
 
 

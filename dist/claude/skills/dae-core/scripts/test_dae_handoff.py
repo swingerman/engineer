@@ -477,7 +477,7 @@ class HardenGateTests(unittest.TestCase):
         fdir = os.path.join(root, "features", "001-a")
         os.makedirs(os.path.join(fdir, "handoffs"), exist_ok=True)
         with open(os.path.join(fdir, "feature.md"), "w") as f:
-            f.write("---\nslug: 001-a\ncreated: %s\nautonomy_level: %s\n---\n" % (created, level))
+            f.write("---\nslug: 001-a\nsize: L\ncreated: %s\nautonomy_level: %s\n---\n" % (created, level))
         with open(os.path.join(fdir, "mutation-budget.json"), "w") as f:
             json.dump({"mutants_used": used, "rounds_used": 0}, f)
         return fdir
@@ -485,7 +485,7 @@ class HardenGateTests(unittest.TestCase):
     def _hr(self, rows=None, **over):
         """A clean block: mutation recommended+selected, the other CP8 tools skipped."""
         rows = rows if rows is not None else [{"tool": "mutation", "verdict": "recommend", "selected": True}] + [
-            {"tool": t, "verdict": "skip", "selected": False}
+            {"tool": t, "verdict": "skip", "selected": False, "override_reason": "no fit"}
             for t in ("introversion", "tlaplus", "lean")]
         hr = {"advisor": {"decided_by": "human", "rows": rows},
               "mutation_score": 80, "mutation_commit": self.sha,
@@ -499,7 +499,8 @@ class HardenGateTests(unittest.TestCase):
         """Rows for the four CP8 tools: tool=(verdict, selected)."""
         d = {"introversion": ("skip", False), "mutation": ("skip", False),
              "tlaplus": ("skip", False), "lean": ("skip", False), **verdicts}
-        return [{"tool": t, "verdict": v, "selected": sel} for t, (v, sel) in d.items()]
+        return [{"tool": t, "verdict": v, "selected": sel, "override_reason": "no fit"}
+                for t, (v, sel) in d.items()]
 
     def _gate(self, fdir, hr):
         text = _handoff("harden", "v", 8).replace(
@@ -559,6 +560,52 @@ class HardenGateTests(unittest.TestCase):
         adv = {"decided_by": "advisor", "rows": rows}
         self._blocked("recommended mutation is not selected", self._hr(advisor=adv), level="high")
 
+    def test_expensive_recommend_needs_a_forcing_signal(self):
+        fdir = self._project()
+        with open(os.path.join(fdir, "feature.md"), "w") as f:
+            f.write("---\nslug: 001-a\nsize: M\ncreated: %s\nautonomy_level: low\n---\n"
+                    % dh.HARDEN_CUTOFF)
+        ok, msg = self._gate(fdir, self._hr())
+        self.assertFalse(ok)
+        self.assertIn("mutation is recommend with no forcing signal", msg)
+        rows = self._rows(mutation=("consider", False))
+        self.assertTrue(self._gate(fdir, self._hr(rows=rows, mutation_score=None))[0])
+
+    def test_forced_expensive_row_cannot_be_dodged(self):
+        """size L forces mutation/tlaplus/lean: consider or skip needs a human and a reason."""
+        fdir = self._project()
+        rows = self._rows(mutation=("recommend", True))
+        for r in rows:
+            r.pop("override_reason")
+        ok, msg = self._gate(fdir, self._hr(rows=rows))
+        self.assertFalse(ok)
+        self.assertIn("tlaplus is skip but forced", msg)
+        for r in rows:
+            r["override_reason"] = "  "
+        self.assertFalse(self._gate(fdir, self._hr(rows=rows))[0])
+        for r in rows:
+            r["override_reason"] = "no concurrency here"
+        self.assertTrue(self._gate(fdir, self._hr(rows=rows))[0])
+        adv = {"decided_by": "advisor", "rows": rows}
+        self._blocked("tlaplus is skip but forced", self._hr(advisor=adv), level="high")
+
+    def test_forced_mutation_may_skip_when_already_scored_at_head(self):
+        rows = self._rows()
+        for r in rows:
+            r.pop("override_reason")
+            if r["tool"] != "mutation":
+                r["override_reason"] = "no fit"
+        self.assertTrue(self._gate(self._project(), self._hr(rows=rows))[0])  # score at HEAD
+        for field, over in {"mutation_score": dict(mutation_score=1),
+                            "mutation_budget": dict(mutation_budget="nope.json")}.items():
+            self._blocked(field, self._hr(rows=rows, **over))  # same checks as a run
+
+    def test_advisor_never_selects_a_consider_row(self):
+        rows = self._rows(mutation=("consider", True))
+        self._blocked("only a human selects a consider row", self._hr(
+            advisor={"decided_by": "advisor", "rows": rows}), level="high")
+        self.assertTrue(self._gate(self._project(level="medium"), self._hr(rows=rows))[0])
+
     def test_human_may_deselect_below_high(self):
         rows = self._rows(mutation=("recommend", False))
         ok, _ = self._gate(self._project(level="medium"), self._hr(rows=rows, mutation_score=None))
@@ -591,7 +638,7 @@ class HardenGateTests(unittest.TestCase):
         fixes = os.path.join(self.root, "fixes")
         os.makedirs(fixes)
         rec = {"slug": "2026-12-22-x", "title": "X", "status": "closed", "severity": "high",
-               "blocks_user": False, "harden_results": self._hr(bug_line_mutation_confirmed=True)}
+               "blocks_user": False, "charter_flagged": True, "harden_results": self._hr(bug_line_mutation_confirmed=True)}
         harden = lambda r: [e for e in dae_fix.validate(r, fixes)[0] if "harden_results" in e]  # noqa: E731
         self.assertEqual(harden(rec), [])
         self.assertTrue(harden(dict(rec, harden_results=self._hr())))  # bug-line gate
@@ -605,7 +652,7 @@ class HardenGateTests(unittest.TestCase):
         fixes = os.path.join(self.root, "fixes")
         os.makedirs(fixes)
         rec = {"slug": "2026-12-22-x", "title": "X", "status": "gap-analyzed", "severity": "high",
-               "blocks_user": False, "feature_refs": ["f"], "gap_analysis": [{"category": "none"}],
+               "blocks_user": False, "charter_flagged": True, "feature_refs": ["f"], "gap_analysis": [{"category": "none"}],
                "pin_confirmation": {"feature_refs": [{"feature": "f", "red_run": {"result": "red"}}]},
                "followups": []}
         for hr, ready in ((None, False), (self._hr(), False),
@@ -628,7 +675,7 @@ class HardenGateTests(unittest.TestCase):
         fixes = os.path.join(self.root, "fixes")
         os.makedirs(fixes)
         rec = {"slug": "2026-12-22-x", "title": "X", "status": "gap-analyzed", "severity": "high",
-               "blocks_user": False, "feature_refs": ["f"], "gap_analysis": [{"category": "none"}],
+               "blocks_user": False, "charter_flagged": True, "feature_refs": ["f"], "gap_analysis": [{"category": "none"}],
                "pin_confirmation": {"feature_refs": [{"feature": "f", "red_run": {"result": "red"}}]},
                "followups": [], "harden_results": self._hr(mutation_score=40,
                                                           bug_line_mutation_confirmed=True)}
