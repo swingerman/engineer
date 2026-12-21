@@ -3,13 +3,14 @@
 
 Limits come from manifest `mutation:` — scope (default changed_functions; `all` is the only
 way to mutate everything), max_mutants (default 50), max_kill_rounds (default 3). Spend is
-cumulative per harden run and kept in <ledger>, <feature-dir>/mutation-budget.json:
+cumulative per harden run and kept in a ledger the script locates itself from <target>, the
+feature dir (-> <dir>/mutation-budget.json) or the fix file (-> <file>.mutation-budget.json):
 {"mutants_used", "rounds_used", "limits"}. The runner deletes it at CP8 start.
 
 Usage:
   dae_mutbudget.py scope <root> [function-id ...]   ALL (scope: all), else the changed ids
-  dae_mutbudget.py run   <root> <ledger> <mutants>   charge a mutation run's mutant count
-  dae_mutbudget.py round <root> <ledger>             charge one kill round
+  dae_mutbudget.py run   <root> <target> <mutants>   charge a mutation run's mutant count
+  dae_mutbudget.py round <root> <target>             charge one kill round
 Exit codes: 0 ok, 2 bad limit in the manifest, 3 usage error, 4 over budget -- stop, report the survivors, do not continue
 """
 import json
@@ -44,7 +45,13 @@ def charge(lim, ledger, kind, n=1):
     return True, {**ledger, used: ledger.get(used, 0) + n, "limits": lim}
 
 
-def _gate(root, path, kind, n):
+def ledger_path(target):
+    return target + ".mutation-budget.json" if target.endswith(".md") else os.path.join(
+        target, "mutation-budget.json")
+
+
+def _gate(root, target, kind, n):
+    path = ledger_path(target)
     lim = limits(root)
     bad = _bad_limits(lim)
     if bad:

@@ -169,7 +169,7 @@ under `mutation.scope: all`, else the ids to mutate. Mutate nothing outside that
 On the custom-tool path, run `dae_mutmap.py select <manifest> <hashes-feed> --only <ids>`
 (never bare `select`, which returns `ALL` without a manifest). On the framework path,
 pass the scope to the tool and use its incremental flag. Before executing, call
-`dae_mutbudget.py run <root> <feature-dir>/mutation-budget.json <mutant count>`; exit 4 = over
+`dae_mutbudget.py run <root> <feature-dir|fix-file> <mutant count>`; exit 4 = over
 `mutation.max_mutants`: stop and report the survivors. Then execute and collect results:
 
 - Total mutants generated
@@ -196,7 +196,7 @@ name where the expected value comes from. Terms:
 
 ### Step 5: Kill Surviving Mutants
 
-Call `dae_mutbudget.py round <root> <feature-dir>/mutation-budget.json` first; exit 4 = `mutation.max_kill_rounds`
+Call `dae_mutbudget.py round <root> <feature-dir|fix-file>` first; exit 4 = `mutation.max_kill_rounds`
 spent: stop and report the survivors. Write tests for all survivors, then re-run
 mutation once (through `run` again), not per test.
 
