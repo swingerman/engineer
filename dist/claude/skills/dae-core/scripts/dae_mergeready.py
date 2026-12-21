@@ -19,7 +19,6 @@ import sys
 
 import dae_advise
 import dae_diverse
-import dae_handoff
 import dae_prose
 import dae_resolve
 from dae_progress import CHECKPOINTS
@@ -85,10 +84,15 @@ def _gauntlet_cleared(feature_dir):
     return False
 
 
-def _merged_before(root, slug):
-    """Features other than `slug` already done on this checkout (= merged: ship writes done at merge)."""
-    return sum(1 for f in dae_handoff.project_status(root)
-               if f["status"] == "done" and f["feature"] != slug)
+def _merged_prs(root, k):
+    """How many PRs GitHub shows merged in this repo, capped at k; -1 if gh cannot say (fail-closed).
+    VCS evidence, not feature.md status: a branch can edit those."""
+    try:
+        p = subprocess.run(["gh", "pr", "list", "--state", "merged", "--limit", str(max(k, 1)),
+                            "--json", "number"], cwd=root, capture_output=True, text=True)
+        return len(json.loads(p.stdout)) if p.returncode == 0 else -1
+    except (OSError, ValueError):
+        return -1
 
 
 def _guardrails(feature_dir, manifest, root):
@@ -107,9 +111,9 @@ def _guardrails(feature_dir, manifest, root):
     out.append(("qualitative surface has cleared gauntlet", q == "false" or covered,
                 "qualitative_surface=%r, gauntlet cleared=%s" % (q, covered)))
     ramp = (manifest or {}).get("trust_ramp", 0)
-    merged = _merged_before(root, os.path.basename(os.path.normpath(feature_dir)))
+    merged = _merged_prs(root, ramp) if isinstance(ramp, int) and ramp > 0 else 0
     out.append(("trust ramp passed", isinstance(ramp, int) and merged >= ramp,
-                "%d merged, manifest trust_ramp=%r" % (merged, ramp)))
+                "%d merged PRs, manifest trust_ramp=%r" % (merged, ramp)))
     return out
 
 

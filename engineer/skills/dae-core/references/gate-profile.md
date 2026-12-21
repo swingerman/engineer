@@ -124,8 +124,8 @@ cannot affirmatively confirm is a blocker → human.
   inherently human/time-based → human.
 - Optional **trust-ramp**: the first *K* merges on a project stay human before
   `auto` engages (Bob's spot-checks). Set `trust_ramp: K` in the manifest (a
-  non-negative integer, default 0); `dae_mergeready` counts the other features
-  with `status: done` and blocks until there are at least *K*.
+  non-negative integer, default 0); `dae_mergeready` asks `gh` for merged PRs and
+  blocks until there are at least *K* (no `gh`, no answer: blocked).
 
 When it does auto-merge, it posts the readiness bar as the PR comment for the
 audit trail, and the human can always revert after the fact. GitHub branch

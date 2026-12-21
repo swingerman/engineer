@@ -45,7 +45,7 @@ class TestGuardrails(unittest.TestCase):
             open(os.path.join(d, "plan.md"), "w").write(plan)
             if gauntlet_cleared:
                 open(os.path.join(d, "handoffs", "h.md"), "w").write("stopped_by: clear\n")
-            with mock.patch.object(mr, "_merged_before", return_value=merged):
+            with mock.patch.object(mr, "_merged_prs", return_value=merged):
                 checks = mr._guardrails(d, manifest, tmp)
         return [n for n, ok, _ in checks if not ok]
 
@@ -71,6 +71,7 @@ class TestGuardrails(unittest.TestCase):
         self.assertEqual(self._blocked("", {"trust_ramp": 3}, merged=2), ["trust ramp passed"])
         self.assertEqual(self._blocked("", {"trust_ramp": 3}, merged=3), [])
         self.assertEqual(self._blocked("", {"trust_ramp": "3"}, merged=9), ["trust ramp passed"])
+        self.assertEqual(self._blocked("", {"trust_ramp": 3}, merged=-1), ["trust ramp passed"])  # gh unavailable
 
 
 class TestFrontmatter(unittest.TestCase):
