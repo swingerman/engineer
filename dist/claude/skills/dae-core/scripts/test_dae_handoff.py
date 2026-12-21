@@ -596,6 +596,9 @@ class HardenGateTests(unittest.TestCase):
             if r["tool"] != "mutation":
                 r["override_reason"] = "no fit"
         self.assertTrue(self._gate(self._project(), self._hr(rows=rows))[0])  # score at HEAD
+        for field, over in {"mutation_score": dict(mutation_score=1),
+                            "mutation_budget": dict(mutation_budget="nope.json")}.items():
+            self._blocked(field, self._hr(rows=rows, **over))  # same checks as a run
 
     def test_advisor_never_selects_a_consider_row(self):
         rows = self._rows(mutation=("consider", True))

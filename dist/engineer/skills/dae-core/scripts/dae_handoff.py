@@ -256,11 +256,14 @@ def _harden_errors(hr, rec, root, manifest, fix, crap):
                         "(size L/XL, charter_flagged, CRAP offenders, harden.required): "
                         "it must be consider" % r["tool"])
         reason = r.get("override_reason")
-        if (r["verdict"] != "recommend" and exp and forced and not (r["tool"] == "mutation" and done)
-                and not (by == "human" and isinstance(reason, str) and reason.strip())):
-            errs.append("harden_results.advisor.rows: %s is %s but forced (%s): it must be recommend "
-                        "unless decided_by: human and the row has an override_reason"
-                        % (r["tool"], r["verdict"], "; ".join(forced)))
+        if r["verdict"] != "recommend" and exp and forced and not (
+                by == "human" and isinstance(reason, str) and reason.strip()):
+            if r["tool"] == "mutation" and done:  # skipped because done: held to the same checks as a run
+                errs += HARDEN_TOOLS["mutation"](hr, root, manifest, r) if not r["selected"] else []
+            else:
+                errs.append("harden_results.advisor.rows: %s is %s but forced (%s): it must be "
+                            "recommend unless decided_by: human and the row has an override_reason"
+                            % (r["tool"], r["verdict"], "; ".join(forced)))
         if r["verdict"] == "consider" and r["selected"] and by == "advisor":
             errs.append("harden_results.advisor.rows: consider %s is selected by the advisor; "
                         "only a human selects a consider row" % r["tool"])
