@@ -16,7 +16,8 @@ import subprocess
 import sys
 
 import dae_resolve
-from dae_handoff import REAL_RUN_CUTOFF
+import dae_handoff
+from dae_handoff import HARDEN_CUTOFF, REAL_RUN_CUTOFF, before_cutoff
 
 # Closed-set vocabularies
 STATUS_LIFECYCLE = {
@@ -388,16 +389,28 @@ def ladder_check(rec, fix_dir):
     return errors, warnings
 
 
+def harden_check(rec, repo):
+    """(errors, warnings) from the one validator, dae_handoff.harden_errors. Fixes dated before
+    HARDEN_CUTOFF keep only the old floor as errors. Used by validate() and close_ready()."""
+    res = dae_resolve.resolve(repo)
+    return dae_handoff.harden_errors(
+        rec.get("harden_results"), rec, res["methodology_root"] if res else repo,
+        res["manifest"] if res and res["valid"] else None, fix=True,
+        legacy=before_cutoff(rec.get("slug"), HARDEN_CUTOFF))
+
+
 def validate(rec, repo):
     """Full --validate: (errors, warnings). Regression evidence, commit order and the
     enforcement ladder are errors for fixes dated on/after REAL_RUN_CUTOFF, warnings
     for older in-flight ones. repo is the fix artifact's directory."""
     ladder, warnings = ladder_check(rec, repo)
     new = (evidence_errors(rec) or repro_order_errors(rec, repo)) + ladder
-    if (rec.get("slug") or "")[:10] < REAL_RUN_CUTOFF:
-        return validate_fix(rec), warnings + ["in-flight, dated before %s: %s" % (REAL_RUN_CUTOFF, e)
-                                              for e in new]
-    return validate_fix(rec) + new, warnings
+    harden, hwarn = harden_check(rec, repo) if rec.get("status") == "closed" else ([], [])
+    warnings = warnings + ["in-flight, dated before %s: %s" % (HARDEN_CUTOFF, e) for e in hwarn]
+    if before_cutoff(rec.get("slug"), REAL_RUN_CUTOFF):
+        return validate_fix(rec) + harden, warnings + ["in-flight, dated before %s: %s" % (
+            REAL_RUN_CUTOFF, e) for e in new]
+    return validate_fix(rec) + new + harden, warnings
 
 
 def validate_fix(rec):
@@ -462,11 +475,6 @@ def validate_fix(rec):
             errors.append("status: closed requires handoff_path (path to the close-step handoff)")
         if not is_pin_confirmed(rec):
             errors.append("status: closed requires pin_confirmation with red_run.result == 'red' for every feature_ref")
-        if not is_hardened(rec):
-            errors.append(
-                "status: closed requires harden_results with bug_line_mutation_confirmed: true, "
-                "mutation_score recorded, and arch_check recorded"
-            )
         if not (rec.get("gap_analysis") or []):
             errors.append("status: closed requires non-empty gap_analysis (the 'why didn't we catch it?' loop)")
         if has_unresolved_blockers(rec):
@@ -514,29 +522,6 @@ def is_pin_confirmed(rec):
             return False
         if red_run.get("result") != "red":
             return False
-
-    return True
-
-
-def is_hardened(rec):
-    """True iff harden_results.bug_line_mutation_confirmed == True AND
-    mutation_score is recorded AND arch_check is recorded.
-    """
-    harden_results = rec.get("harden_results")
-    if not isinstance(harden_results, dict):
-        return False
-
-    bug_line = harden_results.get("bug_line_mutation_confirmed")
-    if bug_line is not True:
-        return False
-
-    mutation_score = harden_results.get("mutation_score")
-    if mutation_score is None:
-        return False
-
-    arch_check = harden_results.get("arch_check")
-    if arch_check is None:
-        return False
 
     return True
 
@@ -619,11 +604,12 @@ def has_unresolved_blockers(rec):
     return False
 
 
-def close_ready(rec):
+def close_ready(rec, fix_file):
     """Combines all close-gate preconditions:
       - status is at least 'gap-analyzed' (i.e., reached gap analysis)
       - is_pin_confirmed(rec)
-      - is_hardened(rec)
+      - no harden_check errors (same validator as --validate; the methodology root comes from
+        fix_file's own path, never the cwd)
       - rec.gap_analysis is non-empty (even a single {category: none, ...} counts)
       - not has_unresolved_blockers(rec)
     """
@@ -645,8 +631,7 @@ def close_ready(rec):
     if not is_pin_confirmed(rec):
         return False
 
-    # hardened
-    if not is_hardened(rec):
+    if harden_check(rec, os.path.dirname(os.path.abspath(fix_file)))[0]:
         return False
 
     # gap_analysis non-empty

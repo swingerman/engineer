@@ -6,6 +6,8 @@ import os
 
 import dae_fix
 
+FIX_FILE = os.path.join(tempfile.gettempdir(), "fixes", "x.md")  # only its directory matters
+
 
 class TestParseFix(unittest.TestCase):
     """Tests for parse_fix function"""
@@ -252,18 +254,6 @@ class TestValidateFix(unittest.TestCase):
         errors = dae_fix.validate_fix(rec)
         self.assertTrue(any("handoff_path" in e for e in errors))
 
-    def test_validate_fix_closed_rejects_missing_arch_check(self):
-        rec = self._closed_rec()
-        del rec["harden_results"]["arch_check"]
-        errors = dae_fix.validate_fix(rec)
-        self.assertTrue(any("arch_check" in e for e in errors))
-
-    def test_validate_fix_closed_rejects_missing_bug_line_mutation(self):
-        rec = self._closed_rec()
-        rec["harden_results"]["bug_line_mutation_confirmed"] = False
-        errors = dae_fix.validate_fix(rec)
-        self.assertTrue(any("bug_line_mutation_confirmed" in e for e in errors))
-
     def test_validate_fix_closed_rejects_empty_gap_analysis(self):
         rec = self._closed_rec()
         rec["gap_analysis"] = []
@@ -333,51 +323,6 @@ class TestIsPinConfirmed(unittest.TestCase):
             "pin_confirmation": None,
         }
         self.assertTrue(dae_fix.is_pin_confirmed(rec))
-
-
-class TestIsHardened(unittest.TestCase):
-    """Tests for is_hardened function"""
-
-    def test_hardened_true_case(self):
-        """Scenario 9a: True case"""
-        rec = {
-            "harden_results": {
-                "bug_line_mutation_confirmed": True,
-                "mutation_score": 0.95,
-                "arch_check": "passed",
-            }
-        }
-        self.assertTrue(dae_fix.is_hardened(rec))
-
-    def test_hardened_false_case_missing_confirmation(self):
-        """Scenario 9b: False when bug_line_mutation_confirmed is missing"""
-        rec = {
-            "harden_results": {
-                "mutation_score": 0.95,
-                "arch_check": "passed",
-            }
-        }
-        self.assertFalse(dae_fix.is_hardened(rec))
-
-    def test_hardened_false_case_missing_score(self):
-        """False when mutation_score is missing"""
-        rec = {
-            "harden_results": {
-                "bug_line_mutation_confirmed": True,
-                "arch_check": "passed",
-            }
-        }
-        self.assertFalse(dae_fix.is_hardened(rec))
-
-    def test_hardened_false_case_missing_arch_check(self):
-        """False when arch_check is missing"""
-        rec = {
-            "harden_results": {
-                "bug_line_mutation_confirmed": True,
-                "mutation_score": 0.95,
-            }
-        }
-        self.assertFalse(dae_fix.is_hardened(rec))
 
 
 class TestBlockerCategories(unittest.TestCase):
@@ -487,6 +432,7 @@ class TestCloseReady(unittest.TestCase):
     def test_close_ready_happy_path(self):
         """Scenario 15: happy path — all gates green → True"""
         rec = {
+            "slug": "2026-05-15-test",
             "status": "gap-analyzed",
             "feature_refs": ["auth-module"],
             "pin_confirmation": {
@@ -506,7 +452,7 @@ class TestCloseReady(unittest.TestCase):
             "workaround": None,
             "followups": [],
         }
-        self.assertTrue(dae_fix.close_ready(rec))
+        self.assertTrue(dae_fix.close_ready(rec, FIX_FILE))
 
     def test_close_ready_rejects_early_status(self):
         """Scenario 16a: rejects status too early"""
@@ -526,7 +472,7 @@ class TestCloseReady(unittest.TestCase):
             "gap_analysis": [{"category": "none"}],
             "followups": [],
         }
-        self.assertFalse(dae_fix.close_ready(rec))
+        self.assertFalse(dae_fix.close_ready(rec, FIX_FILE))
 
     def test_close_ready_rejects_pin_missing(self):
         """Scenario 16b: rejects pin missing"""
@@ -542,25 +488,26 @@ class TestCloseReady(unittest.TestCase):
             "gap_analysis": [{"category": "none"}],
             "followups": [],
         }
-        self.assertFalse(dae_fix.close_ready(rec))
+        self.assertFalse(dae_fix.close_ready(rec, FIX_FILE))
 
     def test_close_ready_rejects_not_hardened(self):
-        """Scenario 16c: rejects not hardened"""
+        """Old floor stays a hard error for pre-cutoff fixes."""
         rec = {
+            "slug": "2026-05-15-test",
             "status": "gap-analyzed",
             "feature_refs": ["auth-module"],
-            "pin_confirmation": {
-                "feature_refs": [
-                    {"feature": "auth-module", "red_run": {"result": "red"}},
-                ]
-            },
-            "harden_results": {
-                "bug_line_mutation_confirmed": False,
-            },
+            "pin_confirmation": {"feature_refs": [
+                {"feature": "auth-module", "red_run": {"result": "red"}}]},
             "gap_analysis": [{"category": "none"}],
             "followups": [],
         }
-        self.assertFalse(dae_fix.close_ready(rec))
+        good = {"bug_line_mutation_confirmed": True, "mutation_score": 0.95, "arch_check": "passed"}
+        self.assertTrue(dae_fix.close_ready(dict(rec, harden_results=good), FIX_FILE))
+        for k, bad in (("bug_line_mutation_confirmed", False), ("mutation_score", None),
+                       ("arch_check", None)):
+            self.assertFalse(dae_fix.close_ready(dict(rec, harden_results=dict(good, **{k: bad})), FIX_FILE), k)
+        self.assertTrue(dae_fix.close_ready(dict(rec, harden_results=dict(good, mutation_score={"skipped": "x"})), FIX_FILE))
+        self.assertFalse(dae_fix.close_ready(rec, FIX_FILE))
 
     def test_close_ready_rejects_empty_gap_analysis(self):
         """Scenario 16d: rejects gap_analysis empty"""
@@ -580,7 +527,7 @@ class TestCloseReady(unittest.TestCase):
             "gap_analysis": [],  # empty!
             "followups": [],
         }
-        self.assertFalse(dae_fix.close_ready(rec))
+        self.assertFalse(dae_fix.close_ready(rec, FIX_FILE))
 
     def test_close_ready_rejects_unresolved_blocker(self):
         """Scenario 16e: rejects unresolved blocker"""
@@ -606,11 +553,12 @@ class TestCloseReady(unittest.TestCase):
                 {"category": "architecture_violation", "status": "open"},
             ],
         }
-        self.assertFalse(dae_fix.close_ready(rec))
+        self.assertFalse(dae_fix.close_ready(rec, FIX_FILE))
 
     def test_close_ready_trivial_fix(self):
         """Scenario 17: accepts trivial fix with gap_analysis: [{category: 'none', ...}]"""
         rec = {
+            "slug": "2026-05-15-test",
             "status": "gap-analyzed",
             "feature_refs": [],
             "pin_confirmation": None,
@@ -626,7 +574,7 @@ class TestCloseReady(unittest.TestCase):
             "workaround": None,
             "followups": [],
         }
-        self.assertTrue(dae_fix.close_ready(rec))
+        self.assertTrue(dae_fix.close_ready(rec, FIX_FILE))
 
 
 class TestListOpenFixes(unittest.TestCase):

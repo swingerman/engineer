@@ -13,9 +13,11 @@ Usage:
                                              latest-complete checkpoint, gaps,
                                              and last handoff (project-wide)
 """
+import datetime
 import json
 import os
 import re
+import subprocess
 import sys
 
 import dae_resolve
@@ -28,6 +30,21 @@ NON_SKILL_CHECKPOINTS = (0, 1.5)
 # evidence at CP7. Older features (or ones with no `created:`) were already in
 # flight when the gate shipped: they get a warning instead of a block.
 REAL_RUN_CUTOFF = "2026-10-20"
+
+# Same pattern for CP8: features created on or after this need checked
+# harden_results; older ones get a warning.
+HARDEN_CUTOFF = "2026-12-21"
+
+
+def before_cutoff(stamp, cutoff):
+    """True only for a valid YYYY-MM-DD (first 10 chars of `stamp`) earlier than `cutoff`.
+    Missing or malformed is NOT before: fail closed, the full rules apply."""
+    day = str(stamp or "")[:10]
+    try:
+        datetime.datetime.strptime(day, "%Y-%m-%d")
+    except ValueError:
+        return False
+    return len(day) == 10 and day < cutoff
 
 
 def _num(val):
@@ -48,7 +65,8 @@ def parse_handoff(text):
     value lets callers report it explicitly instead of confusing it with absent.
     """
     rec = {"checkpoint": None, "status": None, "exit_criteria": [],
-           "skill": None, "agent_id": None, "real_run": None}
+           "skill": None, "agent_id": None, "real_run": None,
+           "harden_results": None}
     fm = dae_resolve.extract_frontmatter(text)
     if not fm:
         return rec
@@ -69,6 +87,7 @@ def parse_handoff(text):
     rec["agent_id"] = agent_id if isinstance(agent_id, str) else None
     real_run = data.get("real_run")
     rec["real_run"] = real_run if isinstance(real_run, dict) else None
+    rec["harden_results"] = data.get("harden_results")  # raw: harden_errors checks it
     raw_criteria = data.get("exit_criteria")
     if isinstance(raw_criteria, list):
         for entry in raw_criteria:
@@ -150,6 +169,159 @@ def real_run_gap(feature_dir, rec):
     return None
 
 
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _intro_errors(hr, root, manifest, row):
+    v = hr.get("introversion")
+    if isinstance(v, dict) and isinstance(v.get("status"), str) and "skipped" not in v:
+        return []
+    return ["harden_results.introversion: selected row introversion needs a result with a "
+            "status (skipped is only for unselected rows)"]
+
+
+def _formal_errors(tool):
+    def check(hr, root, manifest, row):
+        form = hr.get("formal")
+        if isinstance(form, list) and any(
+                isinstance(f, dict) and f.get("tool") == tool
+                and f.get("verdict") in ("holds", "violated", "provisional") for f in form):
+            return []
+        return ["harden_results.formal has no verdict for selected %s" % tool]
+    return check
+
+
+# THE closed table of advisor row ids -> validator of a selected row's result (None: ran at an
+# earlier checkpoint, leaves no harden result). Row ids match refinement-advisor's output.
+# An id not here is an error. HARDEN_TOOLS must each have a row: every tool gets a verdict.
+HARDEN_TOOLS = {"introversion": _intro_errors, "mutation": lambda *a: _mutation_errors(*a[:3]),
+                "tlaplus": _formal_errors("tlaplus"), "lean": _formal_errors("lean")}
+ROW_TOOLS = {**HARDEN_TOOLS, "refine": None, "crap": None, "arch": None}
+
+
+def harden_errors(hr, rec, root, manifest, fix=False, legacy=False):
+    """(errors, warnings) for a harden_results block; no errors = every selected row has a checked result.
+
+    Fails closed: anything malformed is an error naming its field. `rec` is the
+    feature/fix frontmatter (for effective_autonomy), `manifest` None if invalid.
+    `fix` adds the fix-only bug-line gate. `legacy` (a fix dated before HARDEN_CUTOFF): only the
+    old floor (bug-line gate, mutation_score and arch_check recorded) is an error; the rest warns.
+    """
+    if legacy:
+        hr = hr if isinstance(hr, dict) else {}
+        floor = ["harden_results.%s must be recorded" % k for k in ("mutation_score", "arch_check")
+                 if hr.get(k) is None]
+        if hr.get("bug_line_mutation_confirmed") is not True:
+            floor.append("harden_results.bug_line_mutation_confirmed must be true")
+        return floor, harden_errors(hr, rec, root, manifest, fix)[0]
+    return _harden_errors(hr, rec, root, manifest, fix), []
+
+
+def _harden_errors(hr, rec, root, manifest, fix):
+    if not isinstance(hr, dict):
+        return ["harden_results is missing or not a mapping"]
+    adv = hr.get("advisor")
+    rows = adv.get("rows") if isinstance(adv, dict) else None
+    if not isinstance(rows, list) or not rows:
+        return ["harden_results.advisor.rows must be a non-empty list of {tool, verdict, selected}"]
+    errs = []
+    for i, r in enumerate(rows):
+        if not (isinstance(r, dict) and isinstance(r.get("tool"), str)
+                and r.get("verdict") in ("recommend", "skip") and isinstance(r.get("selected"), bool)):
+            errs.append("harden_results.advisor.rows[%d] needs tool (str), verdict "
+                        "(recommend|skip), selected (bool)" % i)
+        elif r["tool"] not in ROW_TOOLS:
+            errs.append("harden_results.advisor.rows[%d].tool %r is not one of %s"
+                        % (i, r["tool"], sorted(ROW_TOOLS)))
+    if errs:
+        return errs
+    by = adv.get("decided_by")
+    if by not in ("human", "advisor"):
+        return ["harden_results.advisor.decided_by must be human or advisor"]
+    seen = {r["tool"] for r in rows}
+    errs += ["harden_results.advisor.rows has no row for %s" % t for t in HARDEN_TOOLS if t not in seen]
+    level = dae_resolve.effective_autonomy(rec, manifest, dae_resolve.changed_paths(root))
+    if by == "advisor" and level != "high":
+        errs.append("harden_results.advisor.decided_by: advisor needs effective autonomy "
+                    "high (is %s); the human must decide" % level)
+    for r in rows:
+        if r["verdict"] == "recommend" and not r["selected"] and (level == "high" or by != "human"):
+            errs.append("harden_results.advisor.rows: recommended %s is not selected; only a "
+                        "human may deselect it, and not at autonomy high" % r["tool"])
+        check = ROW_TOOLS[r["tool"]]
+        if r["selected"] and check:
+            errs += check(hr, root, manifest, r)
+    if not isinstance(hr.get("arch_check"), dict):
+        errs.append("harden_results.arch_check must be recorded")
+    if fix and hr.get("bug_line_mutation_confirmed") is not True:
+        errs.append("harden_results.bug_line_mutation_confirmed must be true")
+    return errs
+
+
+def _commit_errors(hr, root):
+    sha = hr.get("mutation_commit")
+    if not (isinstance(sha, str) and re.fullmatch(r"[0-9a-f]{7,40}", sha)):
+        return ["harden_results.mutation_commit must be the SHA the score was measured on"]
+    r = subprocess.run(["git", "-C", root, "rev-parse", "--verify", "--quiet", sha + "^{commit}"],
+                       capture_output=True, text=True)
+    full = r.stdout.strip() if r.returncode == 0 else None
+    verified = str(hr.get("mutation_commit_verified") or "")
+    if full and verified != full:
+        return ["harden_results.mutation_commit resolves: record mutation_commit_verified: %s" % full]
+    if not full and verified != sha:
+        return ["harden_results.mutation_commit %s is not a commit here and has no matching "
+                "mutation_commit_verified" % sha]
+    return []
+
+
+def _mutation_errors(hr, root, manifest):
+    import dae_mutbudget
+    errs = []
+    score = hr.get("mutation_score")
+    if manifest is None:
+        return ["manifest missing or invalid: cannot check mutation_score_min and the budget"]
+    floor = (manifest.get("quality_thresholds") or {}).get("mutation_score_min")
+    if not _is_num(score) or not 0 <= score <= 100:
+        errs.append("harden_results.mutation_score must be a number 0-100")
+    elif _is_num(floor) and score < floor:
+        errs.append("harden_results.mutation_score %s is below mutation_score_min %s"
+                    % (score, floor))
+    errs += _commit_errors(hr, root)
+    path = hr.get("mutation_budget")
+    if not isinstance(path, str):
+        return errs + ["harden_results.mutation_budget must be the ledger path"]
+    try:
+        with open(os.path.join(root, path), encoding="utf-8") as f:
+            ledger = json.load(f)
+        lim = dae_mutbudget.limits(root, manifest)
+        if dae_mutbudget._bad_limits(lim):
+            raise ValueError("manifest mutation limits invalid")
+        if not (ledger["mutants_used"] <= lim["max_mutants"]
+                and ledger["rounds_used"] <= lim["max_kill_rounds"]):
+            errs.append("harden_results.mutation_budget ledger %s is over the manifest limits"
+                        % path)
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        errs.append("harden_results.mutation_budget ledger %s unreadable or invalid: %s"
+                    % (path, e))
+    return errs
+
+
+def harden_gap(feature_dir, rec):
+    """First harden_errors for a CP8 handoff, joined; None if clean."""
+    res = dae_resolve.resolve(feature_dir)
+    root = res["methodology_root"] if res else os.path.abspath(feature_dir)
+    manifest = res["manifest"] if res and res["valid"] else None
+    path = os.path.join(feature_dir, "feature.md")
+    try:
+        with open(path, encoding="utf-8") as f:
+            fm = dae_resolve.read_manifest(dae_resolve.extract_frontmatter(f.read()) or "")
+    except (OSError, dae_resolve.ManifestError):
+        fm = {}
+    errs = harden_errors(rec["harden_results"], fm, root, manifest)[0]
+    return "; ".join(errs) or None
+
+
 def _all_records(feature_dir):
     """Return [(filename, rec), ...] for all parsed handoffs in feature_dir/handoffs."""
     records = []
@@ -195,9 +367,12 @@ def audit(feature_dir):
     """Audit one feature folder. Returns a dict with complete/claimed/gaps."""
     complete = set()
     real_run_gaps, real_run_warnings = [], []
-    created = _feature_field(feature_dir, "created") or ""
-    legacy = not re.match(r"\d{4}-\d{2}-\d{2}", created) \
-        or created[:10] < REAL_RUN_CUTOFF
+    harden_gaps, harden_warnings = [], []
+    created = _feature_field(feature_dir, "created")
+    # feature-init has written `created:` since 0.35, so a feature with none is an old in-flight
+    # one (warn). A `created:` that is present but malformed is strict (before_cutoff is False).
+    legacy = created is None or before_cutoff(created, REAL_RUN_CUTOFF)
+    harden_legacy = created is None or before_cutoff(created, HARDEN_CUTOFF)
     for fname, rec in _all_records(feature_dir):
         if rec["checkpoint"] is None or not _rec_complete(rec):
             continue
@@ -207,6 +382,13 @@ def audit(feature_dir):
                 real_run_warnings.append("%s: %s" % (fname, why))
             elif why:
                 real_run_gaps.append("%s: %s" % (fname, why))
+                continue
+        if rec["checkpoint"] == 8:
+            why = harden_gap(feature_dir, rec)
+            if why and harden_legacy:
+                harden_warnings.append("%s: %s" % (fname, why))
+            elif why:
+                harden_gaps.append("%s: %s" % (fname, why))
                 continue
         complete.add(rec["checkpoint"])
     claimed_done = set()
@@ -224,6 +406,8 @@ def audit(feature_dir):
         "independence_violations": independence_violations(feature_dir),
         "real_run_gaps": real_run_gaps,
         "real_run_warnings": real_run_warnings,
+        "harden_gaps": harden_gaps,
+        "harden_warnings": harden_warnings,
     }
 
 
@@ -247,11 +431,16 @@ def gate(feature_dir, through=None):
         msg = "checkpoint %s is not complete -- cannot advance past it" % through
         if through == 7 and a["real_run_gaps"]:
             msg += "; no real-app evidence: " + "; ".join(a["real_run_gaps"])
+        if through == 8 and a["harden_gaps"]:
+            msg += "; harden_results: " + "; ".join(a["harden_gaps"])
         return False, msg
     msg = "ok -- latest complete checkpoint: %s" % a["latest_complete"]
     if a["real_run_warnings"]:
         msg += ("\nWARNING: CP7 passed without real-app evidence (feature created "
                 "before %s): %s" % (REAL_RUN_CUTOFF, "; ".join(a["real_run_warnings"])))
+    if a["harden_warnings"]:
+        msg += ("\nWARNING: CP8 passed with unchecked harden_results (feature created "
+                "before %s): %s" % (HARDEN_CUTOFF, "; ".join(a["harden_warnings"])))
     return True, msg
 
 

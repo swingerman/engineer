@@ -66,12 +66,22 @@ attempts:                                    # Step 4 — one entry per attempt,
       output: "redirect /login; redirect /dashboard; no refresh line"
       falsified: false                        # true → re-diagnose (Step 2), new premise, no code
 
-harden_results:                              # written by /engineer.harden (fix mode) + fix Step 7
-  advisor: {decided_by: human, rows: [{tool: atdd-mutate, verdict: recommend, target: "src/auth/session.py", selected: true}]}
-  introversion: {skipped: "no test files changed besides the regression spec"}
-  mutation_score: 91                          # percent 0–100 (quality_thresholds.mutation_score_min), or {skipped: "<reason>"}
-  formal: []                                  # [{tool, target, invariant, verdict, bound_or_proof, finding}]
-  arch_check: {status: clean}                 # {status: clean | violations, notes}
+harden_results:                              # written by /engineer.harden (fix mode) + fix Step 7; checked at close by dae_handoff.harden_errors
+  advisor:
+    decided_by: human                         # human | advisor (advisor only at effective autonomy high)
+    rows:                                     # non-empty; exact ids: refine crap arch introversion mutation tlaplus lean
+      - tool: mutation                        # a row for each of introversion, mutation, tlaplus, lean
+        verdict: recommend                    # recommend | skip; at high every recommend row is selected
+        selected: true
+      - tool: introversion
+        verdict: skip
+        selected: false
+  mutation_score: 91                          # percent 0–100 (>= quality_thresholds.mutation_score_min); required when mutation is selected
+  mutation_commit: 3f9c2ab                    # SHA scored; must resolve in git
+  mutation_commit_verified: 3f9c2abd41e7...   # full SHA, written while it resolved (survives squash merge)
+  mutation_budget: fixes/2026-05-25-x.md.mutation-budget.json   # ledger from dae_mutbudget.py, within limits
+  formal: []                                  # [{tool: tlaplus|lean, target, invariant, verdict, bound_or_proof, finding}]; one per selected formal row
+  arch_check: {status: clean}                 # {status: clean | violations, notes}; required
   bug_line_mutation_confirmed: true           # true once bug-line gate passes
 
 gap_analysis:
@@ -103,4 +113,4 @@ investigating → pinned-pending → pinned → fixed → refined → verified �
 
 Each status is written by the skill step that completes it (Steps 1–9).
 `dae_fix.py --validate <file>` checks slug, title, severity, status, blocks_user, workaround, gap_analysis category membership, that every finding names an `enforcement_level` (with `level_reason` below `architecture`) and that a category already seen in an earlier fix lands at `architecture`/`type`/`lint` with a `rule:` in `.engineer/rules.md`, that any attempt after two failures on the same gate carries a complete, unfalsified `premise:`, and — from `status: fixed` on — complete `regression_evidence` whose `repro_commit` is a strict git ancestor of `fix_commits[0]` (or, once the commits are gone after a squash merge, a recorded `order_verified`). Fixes dated before `dae_handoff.REAL_RUN_CUTOFF` get warnings instead of errors for these checks.
-`dae_fix.py close_ready(rec)` enforces the close gate: pin confirmed + hardened (including bug-line gate) + gap_analysis non-empty + no unresolved blockers.
+`dae_fix.py close_ready(rec, fix_file)` enforces pin confirmed + hardening (including the bug-line gate) + gap_analysis non-empty + no unresolved blockers. Hardening is `dae_handoff.harden_errors`, the same validator `--validate` runs. A fix dated before 2026-12-21 keeps only the old floor as errors: bug-line gate, `mutation_score` recorded (`{skipped}` counts), `arch_check` recorded. The row, commit, ledger and `decided_by` rules warn for it.

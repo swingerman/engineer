@@ -3,8 +3,10 @@
 
 Run: python3 -m unittest test_dae_handoff -v
 """
+import json
 import os
 import shutil
+import subprocess
 import tempfile
 import unittest
 
@@ -424,3 +426,259 @@ class RealRunGateTests(unittest.TestCase):
         ok, msg = dh.gate(fdir, 7)
         self.assertTrue(ok)
         self.assertIn("WARNING", msg)
+
+    def test_created_absent_warns_garbage_blocks(self):
+        fdir = self._project(created="garbage")
+        self._write(fdir, "")
+        self.assertFalse(dh.gate(fdir, 7)[0])
+        with open(os.path.join(fdir, "feature.md"), "w") as f:  # no created: at all
+            f.write("---\nslug: 001-a\n---\n")
+        ok, msg = dh.gate(fdir, 7)
+        self.assertTrue(ok)
+        self.assertIn("WARNING", msg)
+
+
+def _yaml(v, depth):
+    """Block YAML for the subset read_manifest parses (maps, lists of maps, scalars)."""
+    pad = "  " * depth
+    if isinstance(v, dict):
+        return "".join("%s%s:%s" % (pad, k, _yaml_val(x, depth)) for k, x in v.items())
+    return "".join(pad + "- " + _yaml(x, depth + 1).lstrip() for x in v)
+
+
+def _yaml_val(x, depth):
+    if isinstance(x, (dict, list)):
+        return "\n" + _yaml(x, depth + 1)
+    return " %s\n" % ("null" if x is None else str(x).lower() if isinstance(x, bool) else x)
+
+
+def _git(root, *args):
+    return subprocess.run(["git", "-C", root, "-c", "user.email=t@t", "-c", "user.name=t", *args],
+                          capture_output=True, text=True, check=True).stdout.strip()
+
+
+class HardenGateTests(unittest.TestCase):
+    """CP8 can't be complete without code-checked results for the selected rows."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root)
+        _git(self.root, "init", "-q")
+        _git(self.root, "commit", "--allow-empty", "-m", "x")
+        self.sha = _git(self.root, "rev-parse", "HEAD")
+
+    def _project(self, created=dh.HARDEN_CUTOFF, used=1, level="low"):
+        root = self.root
+        os.makedirs(os.path.join(root, ".engineer"), exist_ok=True)
+        with open(os.path.join(root, ".engineer", "manifest.yml"), "w") as f:
+            f.write("methodology_version: 1\nroadmap:\n  type: local\ntracker:\n  type: local\n"
+                    "verify_app: none\nquality_thresholds:\n  mutation_score_min: 70\n"
+                    "autonomy:\n  default_level: %s\n" % level)
+        fdir = os.path.join(root, "features", "001-a")
+        os.makedirs(os.path.join(fdir, "handoffs"), exist_ok=True)
+        with open(os.path.join(fdir, "feature.md"), "w") as f:
+            f.write("---\nslug: 001-a\ncreated: %s\nautonomy_level: %s\n---\n" % (created, level))
+        with open(os.path.join(fdir, "mutation-budget.json"), "w") as f:
+            json.dump({"mutants_used": used, "rounds_used": 0}, f)
+        return fdir
+
+    def _hr(self, rows=None, **over):
+        """A clean block: mutation recommended+selected, the other CP8 tools skipped."""
+        rows = rows if rows is not None else [{"tool": "mutation", "verdict": "recommend", "selected": True}] + [
+            {"tool": t, "verdict": "skip", "selected": False}
+            for t in ("introversion", "tlaplus", "lean")]
+        hr = {"advisor": {"decided_by": "human", "rows": rows},
+              "mutation_score": 80, "mutation_commit": self.sha,
+              "mutation_commit_verified": self.sha,
+              "mutation_budget": "features/001-a/mutation-budget.json",
+              "arch_check": {"status": "clean"}}
+        hr.update(over)
+        return hr
+
+    def _rows(self, **verdicts):
+        """Rows for the four CP8 tools: tool=(verdict, selected)."""
+        d = {"introversion": ("skip", False), "mutation": ("skip", False),
+             "tlaplus": ("skip", False), "lean": ("skip", False), **verdicts}
+        return [{"tool": t, "verdict": v, "selected": sel} for t, (v, sel) in d.items()]
+
+    def _gate(self, fdir, hr):
+        text = _handoff("harden", "v", 8).replace(
+            "status: complete\n", "harden_results:\n%sstatus: complete\n" % _yaml(hr, 1))
+        with open(os.path.join(fdir, "handoffs", "h8.md"), "w") as f:
+            f.write(text)
+        return dh.gate(fdir, 8)
+
+    def _blocked(self, field, hr, **project):
+        ok, msg = self._gate(self._project(**project), hr)
+        self.assertFalse(ok, field)
+        self.assertIn(field, msg)
+
+    def test_clean_passes(self):
+        self.assertTrue(self._gate(self._project(), self._hr())[0])
+
+    def test_blocked(self):
+        for field, over in {
+            "is below mutation_score_min": dict(mutation_score=40),
+            "mutation_score must be": dict(mutation_score=None),
+            "mutation_score must be ": dict(mutation_score={"skipped": "meh"}),
+            "mutation_budget": dict(mutation_budget="nope.json"),
+            "arch_check": dict(arch_check=None),
+            "decided_by": dict(advisor={"decided_by": "advisor", "rows": self._hr()["advisor"]["rows"]}),
+        }.items():
+            self._blocked(field, self._hr(**over))
+
+    def test_introversion_selected_needs_a_result(self):
+        rows = self._rows(introversion=("recommend", True))
+        for intro in ({"skipped": "meh"}, {}, None):
+            self._blocked("harden_results.introversion", self._hr(rows=rows, introversion=intro))
+        ok, _ = self._gate(self._project(), self._hr(rows=rows, introversion={"status": "ok"}))
+        self.assertTrue(ok)
+
+    def test_formal_selected_needs_a_verdict(self):
+        rows = self._rows(lean=("recommend", True))
+        self._blocked("harden_results.formal", self._hr(rows=rows))
+        self._blocked("harden_results.formal", self._hr(rows=rows, formal=[{"tool": "tlaplus", "verdict": "holds"}]))
+        ok, _ = self._gate(self._project(), self._hr(
+            rows=rows, formal=[{"tool": "lean", "verdict": "holds"}]))
+        self.assertTrue(ok)
+
+    def test_unknown_tool_named(self):
+        rows = self._hr()["advisor"]["rows"] + [{"tool": "frobnicate", "verdict": "skip", "selected": False}]
+        self._blocked("frobnicate", self._hr(rows=rows))
+
+    def test_rows_must_be_non_empty_and_cover_hardening_tools(self):
+        self._blocked("advisor.rows", self._hr(advisor={"decided_by": "human"}))
+        self._blocked("non-empty", self._hr(rows=[]))
+        self._blocked("no row for introversion", self._hr(rows=[
+            {"tool": "mutation", "verdict": "recommend", "selected": True},
+            {"tool": "crap", "verdict": "skip", "selected": False}]))
+
+    def test_recommended_rows_selected_at_high(self):
+        rows = self._rows(mutation=("recommend", False))
+        self._blocked("recommended mutation is not selected", self._hr(rows=rows), level="high")
+        adv = {"decided_by": "advisor", "rows": rows}
+        self._blocked("recommended mutation is not selected", self._hr(advisor=adv), level="high")
+
+    def test_human_may_deselect_below_high(self):
+        rows = self._rows(mutation=("recommend", False))
+        ok, _ = self._gate(self._project(level="medium"), self._hr(rows=rows, mutation_score=None))
+        self.assertTrue(ok)
+
+    def test_commit_must_resolve_or_be_verified(self):
+        self._blocked("deadbee", self._hr(mutation_commit="deadbee", mutation_commit_verified=None))
+        self._blocked("mutation_commit_verified", self._hr(mutation_commit_verified=None))
+        ok, _ = self._gate(self._project(), self._hr(mutation_commit="deadbee",
+                                                     mutation_commit_verified="deadbee"))
+        self.assertTrue(ok)  # squash-merged: the recorded check stands in
+
+    def test_missing_harden_results_blocked(self):
+        fdir = self._project()
+        with open(os.path.join(fdir, "handoffs", "h8.md"), "w") as f:
+            f.write(_handoff("harden", "v", 8))
+        self.assertIn("harden_results", dh.gate(fdir, 8)[1])
+
+    def test_over_budget_blocked(self):
+        self._blocked("over the manifest limits", self._hr(), used=999)
+
+    def test_old_feature_warns(self):
+        ok, msg = self._gate(self._project(created="2026-12-20"), self._hr(mutation_score=40))
+        self.assertTrue(ok)
+        self.assertIn("WARNING", msg)
+
+    def test_fix_close_uses_same_check(self):
+        import dae_fix
+        self._project(level="high")
+        fixes = os.path.join(self.root, "fixes")
+        os.makedirs(fixes)
+        rec = {"slug": "2026-12-22-x", "title": "X", "status": "closed", "severity": "high",
+               "blocks_user": False, "harden_results": self._hr(bug_line_mutation_confirmed=True)}
+        harden = lambda r: [e for e in dae_fix.validate(r, fixes)[0] if "harden_results" in e]  # noqa: E731
+        self.assertEqual(harden(rec), [])
+        self.assertTrue(harden(dict(rec, harden_results=self._hr())))  # bug-line gate
+        self.assertTrue(harden(dict(rec, harden_results=self._hr(
+            rows=self._rows(introversion=("recommend", True)), bug_line_mutation_confirmed=True))))
+        self.assertFalse(hasattr(dae_fix, "is_hardened"))
+
+    def test_close_ready_and_validate_agree(self):
+        import dae_fix
+        self._project(level="high")
+        fixes = os.path.join(self.root, "fixes")
+        os.makedirs(fixes)
+        rec = {"slug": "2026-12-22-x", "title": "X", "status": "gap-analyzed", "severity": "high",
+               "blocks_user": False, "feature_refs": ["f"], "gap_analysis": [{"category": "none"}],
+               "pin_confirmation": {"feature_refs": [{"feature": "f", "red_run": {"result": "red"}}]},
+               "followups": []}
+        for hr, ready in ((None, False), (self._hr(), False),
+                          (self._hr(bug_line_mutation_confirmed=True), True)):
+            r = dict(rec, harden_results=hr)
+            errs = dae_fix.validate(dict(r, status="closed"), fixes)[0]
+            self.assertEqual(dae_fix.close_ready(r, fixes), ready)
+            self.assertEqual(not any("harden_results" in e for e in errs), ready)
+
+    def test_close_ready_ignores_cwd(self):
+        """Score 40 fails the fix's own project (min 70) even when the cwd project's min is 10."""
+        import dae_fix
+        self._project()
+        other = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, other)
+        os.makedirs(os.path.join(other, ".engineer"))
+        with open(os.path.join(other, ".engineer", "manifest.yml"), "w") as f:
+            f.write("methodology_version: 1\nroadmap:\n  type: local\ntracker:\n  type: local\n"
+                    "quality_thresholds:\n  mutation_score_min: 10\n")
+        fixes = os.path.join(self.root, "fixes")
+        os.makedirs(fixes)
+        rec = {"slug": "2026-12-22-x", "title": "X", "status": "gap-analyzed", "severity": "high",
+               "blocks_user": False, "feature_refs": ["f"], "gap_analysis": [{"category": "none"}],
+               "pin_confirmation": {"feature_refs": [{"feature": "f", "red_run": {"result": "red"}}]},
+               "followups": [], "harden_results": self._hr(mutation_score=40,
+                                                          bug_line_mutation_confirmed=True)}
+        cwd = os.getcwd()
+        os.chdir(other)
+        self.addCleanup(os.chdir, cwd)
+        self.assertFalse(dae_fix.close_ready(rec, os.path.join(fixes, "x.md")))
+        rec["harden_results"]["mutation_score"] = 80
+        self.assertTrue(dae_fix.close_ready(rec, os.path.join(fixes, "x.md")))
+
+    def test_bad_dates_are_not_legacy(self):
+        import dae_fix
+        for bad in ("", None, "1-x", "2026-13-45-x", "abcd-ef-gh"):
+            self.assertFalse(dh.before_cutoff(bad, dh.HARDEN_CUTOFF), bad)
+        self.assertTrue(dh.before_cutoff("2026-05-15-x", dh.HARDEN_CUTOFF))
+        self.assertFalse(dh.before_cutoff("2026-12-21", dh.HARDEN_CUTOFF))
+        self._project()
+        fixes = os.path.join(self.root, "fixes")
+        os.makedirs(fixes)
+        for slug in ("", "1-x"):  # full rules: the bare floor block is not enough
+            rec = {"slug": slug, "title": "X", "status": "closed", "severity": "high",
+                   "blocks_user": False, "harden_results": {
+                       "bug_line_mutation_confirmed": True, "mutation_score": 90, "arch_check": "ok"}}
+            errs, _ = dae_fix.validate(rec, fixes)
+            self.assertTrue([e for e in errs if "advisor.rows" in e], slug)
+
+    def test_feature_created_absent_warns_garbage_strict_valid_compares(self):
+        bad = self._hr(mutation_score=40)
+        fdir = self._project()
+        path = os.path.join(fdir, "feature.md")
+        for created, ok in (("garbage", False), ("2026-12-20", True), ("2026-12-21", False)):
+            fdir = self._project(created=created)
+            self.assertEqual(self._gate(fdir, bad)[0], ok, created)
+        with open(path, "w") as f:  # no created: field at all
+            f.write("---\nslug: 001-a\n---\n")
+        ok, msg = dh.gate(fdir, 8)
+        self.assertTrue(ok)
+        self.assertIn("WARNING", msg)
+
+    def test_old_fix_keeps_floor_and_warns_on_new_rules(self):
+        import dae_fix
+        self._project()
+        fixes = os.path.join(self.root, "fixes")
+        os.makedirs(fixes)
+        rec = {"slug": "2026-12-20-x", "title": "X", "status": "closed", "severity": "high",
+               "blocks_user": False}
+        floor = {"bug_line_mutation_confirmed": True, "mutation_score": 90, "arch_check": "ok"}
+        errs, warns = dae_fix.validate(dict(rec, harden_results=floor), fixes)
+        self.assertFalse([e for e in errs if "harden_results" in e])
+        self.assertTrue([w for w in warns if "advisor.rows" in w])
+        for k in floor:
+            errs, _ = dae_fix.validate(dict(rec, harden_results=dict(floor, **{k: None})), fixes)
+            self.assertTrue([e for e in errs if k in e], k)

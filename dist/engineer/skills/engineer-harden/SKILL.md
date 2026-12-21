@@ -132,21 +132,45 @@ create one TodoWrite todo per step. See
 
 ```yaml
 harden_results:
-  advisor: {decided_by: advisor, rows: [{tool, verdict, target, why, invariant, selected}]}
-  introversion: {status, flagged, confirmed_vacuous, fixed}
+  advisor:
+    decided_by: advisor         # human | advisor; advisor only at effective autonomy high
+    rows:                       # every row: tool, verdict, selected (bool); plus target, why, invariant
+      - tool: mutation          # exact ids: refine crap arch introversion mutation tlaplus lean
+        verdict: recommend
+        selected: true
+  introversion:                 # selected introversion row: {status, flagged, confirmed_vacuous, fixed}
+    status: ok
   mutation_tool: stryker        # from dae_mutool.py resolve
   mutation_budget: features/<slug>/mutation-budget.json   # fix mode: <fix-file>.mutation-budget.json; ledger written by dae_mutbudget.py
-  mutation_score: 87            # percent, 0–100; or {skipped: "config-only change"}
-  formal:
-    - {tool: tlaplus, target: "ResidentialProxyHttpClient::get", invariant: "attempt ≤ 3; every path exits",
-       verdict: holds, bound_or_proof: "TLC exhaustive, 16 states", finding: "post-loop throw unreachable (advisory)"}
-  arch_check: {status: clean}
+  mutation_score: 87            # percent, 0–100
+  mutation_commit: 3f9c2ab      # SHA the score was measured on; must resolve in git
+  mutation_commit_verified: 3f9c2abd41e7...   # full SHA, written while it resolved; stands in after a squash merge
+  formal:                       # one entry per selected tlaplus/lean row
+    - tool: tlaplus
+      target: "ResidentialProxyHttpClient::get"
+      invariant: "attempt ≤ 3; every path exits"
+      verdict: holds            # holds | violated | provisional
+      bound_or_proof: "TLC exhaustive, 16 states"
+      finding: "post-loop throw unreachable (advisory)"
+  arch_check:
+    status: clean
 ```
+
+Block YAML only: the handoff parser reads no `{...}` flow maps. A feature
+created on/after 2026-12-21 (`dae_handoff.py` `HARDEN_CUTOFF`) can't pass CP8,
+and a fix can't close, unless `harden_errors()` finds all of this: `advisor.rows` is non-empty, every `tool` is a known id and
+each of introversion, mutation, tlaplus, lean has a row; at effective autonomy `high` every `recommend` row is
+selected (below high only `decided_by: human` may deselect one); a selected
+row has a result (`{skipped: …}` only for unselected rows); `mutation_score` ≥
+`quality_thresholds.mutation_score_min` with a `mutation_commit`; the
+`mutation_budget` ledger exists and is within the manifest limits;
+`decided_by: advisor` only at effective autonomy `high`. Malformed fields fail
+with the field named; older features get a warning.
 
 `fix` mode adds `bug_line_mutation_confirmed` in fix's own Step 7. That
 bug-line gate always runs, whatever the advisor picked. It is how `fix` proves
 its regression test is tied to the bug. A skipped `mutation_score`
-(`{skipped: …}`) still counts as recorded for `dae_fix.py`'s close check.
+(`{skipped: …}`, unselected rows only) counts as recorded for `dae_fix.py`'s close check.
 
 ## Fork safety
 
