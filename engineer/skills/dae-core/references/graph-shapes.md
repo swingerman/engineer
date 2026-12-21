@@ -138,6 +138,10 @@ planning reflex (`parallelism.md`) the same way an unbounded fan-out would.
   (the same gap, the same failing test, the same error) mean the builder cannot
   close it, so stop and surface it. The CP5 green loop uses
   `manifest.autonomy.stuck_loop_threshold` (default 3) instead of two.
+- **Declared by structure.** A loop dispatch's brief has `loop: <node-id>` as
+  its first line, and the hook denies it without a `max_rounds: <N>` line (and
+  denies a `frontier` model on it). The hook never reads loop words in the
+  prose, and read-only roles are never loops.
 - **What happens when it stops.** A loop that hits its cap or the no-progress
   stop sets `human_action_needed: yes` and names the open item. It never
   silently continues and never reports success.

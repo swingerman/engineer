@@ -41,6 +41,10 @@ project's features / modules), not the step in the abstract:
 
 If 1–3 do not fire → sequential (a **Chain**), silently. No offer, no noise.
 
+**A loop dispatch carries `loop: <node-id>` as its brief's first line** (the
+structural marker the dispatch hook checks with `max_rounds`; see
+`graph-shapes.md`, the loop rule). Read-only research dispatches never do.
+
 **The reflex fails** a loop with no cap or no no-progress stop, and a fan-out
 whose results nothing outside the fan-out checks. Both rules are in
 `${DAE_CORE}/references/graph-shapes.md` ("Three rules").
