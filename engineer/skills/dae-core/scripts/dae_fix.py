@@ -400,7 +400,7 @@ def validate(rec, repo):
         res = dae_resolve.resolve(repo)
         harden = dae_handoff.harden_errors(
             rec.get("harden_results"), rec, res["methodology_root"] if res else repo,
-            res["manifest"] if res and res["valid"] else None)
+            res["manifest"] if res and res["valid"] else None, fix=True)
     if (rec.get("slug") or "")[:10] < HARDEN_CUTOFF:
         warnings = warnings + ["in-flight, dated before %s: %s" % (HARDEN_CUTOFF, e) for e in harden]
     else:
@@ -473,11 +473,6 @@ def validate_fix(rec):
             errors.append("status: closed requires handoff_path (path to the close-step handoff)")
         if not is_pin_confirmed(rec):
             errors.append("status: closed requires pin_confirmation with red_run.result == 'red' for every feature_ref")
-        if not is_hardened(rec):
-            errors.append(
-                "status: closed requires harden_results with bug_line_mutation_confirmed: true, "
-                "mutation_score recorded, and arch_check recorded"
-            )
         if not (rec.get("gap_analysis") or []):
             errors.append("status: closed requires non-empty gap_analysis (the 'why didn't we catch it?' loop)")
         if has_unresolved_blockers(rec):
@@ -525,29 +520,6 @@ def is_pin_confirmed(rec):
             return False
         if red_run.get("result") != "red":
             return False
-
-    return True
-
-
-def is_hardened(rec):
-    """True iff harden_results.bug_line_mutation_confirmed == True AND
-    mutation_score is recorded AND arch_check is recorded.
-    """
-    harden_results = rec.get("harden_results")
-    if not isinstance(harden_results, dict):
-        return False
-
-    bug_line = harden_results.get("bug_line_mutation_confirmed")
-    if bug_line is not True:
-        return False
-
-    mutation_score = harden_results.get("mutation_score")
-    if mutation_score is None:
-        return False
-
-    arch_check = harden_results.get("arch_check")
-    if arch_check is None:
-        return False
 
     return True
 
@@ -634,7 +606,7 @@ def close_ready(rec):
     """Combines all close-gate preconditions:
       - status is at least 'gap-analyzed' (i.e., reached gap analysis)
       - is_pin_confirmed(rec)
-      - is_hardened(rec)
+      (hardening is checked at close by validate(), via dae_handoff.harden_errors)
       - rec.gap_analysis is non-empty (even a single {category: none, ...} counts)
       - not has_unresolved_blockers(rec)
     """
@@ -654,10 +626,6 @@ def close_ready(rec):
 
     # pin confirmed
     if not is_pin_confirmed(rec):
-        return False
-
-    # hardened
-    if not is_hardened(rec):
         return False
 
     # gap_analysis non-empty

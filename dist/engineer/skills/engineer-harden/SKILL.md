@@ -135,7 +135,7 @@ harden_results:
   advisor:
     decided_by: advisor         # human | advisor; advisor only at effective autonomy high
     rows:                       # every row: tool, verdict, selected (bool); plus target, why, invariant
-      - tool: atdd-mutate
+      - tool: mutation          # exact ids: refine crap arch introversion mutation tlaplus lean
         verdict: recommend
         selected: true
   introversion:                 # selected introversion row: {status, flagged, confirmed_vacuous, fixed}
@@ -143,7 +143,8 @@ harden_results:
   mutation_tool: stryker        # from dae_mutool.py resolve
   mutation_budget: features/<slug>/mutation-budget.json   # fix mode: <fix-file>.mutation-budget.json; ledger written by dae_mutbudget.py
   mutation_score: 87            # percent, 0–100
-  mutation_commit: 3f9c2ab      # SHA the score was measured on
+  mutation_commit: 3f9c2ab      # SHA the score was measured on; must resolve in git
+  mutation_commit_verified: 3f9c2abd41e7...   # full SHA, written while it resolved; stands in after a squash merge
   formal:                       # one entry per selected tlaplus/lean row
     - tool: tlaplus
       target: "ResidentialProxyHttpClient::get"
@@ -157,7 +158,9 @@ harden_results:
 
 Block YAML only: the handoff parser reads no `{...}` flow maps. A feature
 created on/after 2026-12-21 (`dae_handoff.py` `HARDEN_CUTOFF`) can't pass CP8,
-and a fix can't close, unless `harden_errors()` finds all of this: a selected
+and a fix can't close, unless `harden_errors()` finds all of this: `advisor.rows` is non-empty, every `tool` is a known id and
+each of introversion, mutation, tlaplus, lean has a row; at effective autonomy `high` every `recommend` row is
+selected (below high only `decided_by: human` may deselect one); a selected
 row has a result (`{skipped: …}` only for unselected rows); `mutation_score` ≥
 `quality_thresholds.mutation_score_min` with a `mutation_commit`; the
 `mutation_budget` ledger exists and is within the manifest limits;

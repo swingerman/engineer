@@ -48,7 +48,7 @@ code quality itself (`refine`).
 | `/engineer.tlaplus` | CP8 | Can **some interleaving or sequence of events** break an invariant? | high |
 | `/engineer.lean` | CP8 | Does an invariant hold **for every input**, including unbounded ones? | high |
 
-**Every tool in scope gets a verdict, `recommend` or `skip`, with a reason.**
+**Every tool in scope gets a verdict, `recommend` or `skip`, with a reason.** Rows use these exact ids: `refine`, `crap`, `arch`, `introversion`, `mutation`, `tlaplus`, `lean`. At CP8 `dae_handoff.py` rejects any other id and requires a row for each of `introversion`, `mutation`, `tlaplus`, `lean`.
 Nothing runs by default. A cheap tool that can't find anything in this diff is
 still noise, and an expensive one that fits is worth its cost. Judge each one
 against the signals below.
@@ -128,10 +128,10 @@ refinement-advisor — <scope>  (<N> files changed, stage: <stage>)
 | Tool | Verdict | Target | Why | Invariant / focus |
 |---|---|---|---|---|
 | tlaplus | recommend | ResidentialProxyHttpClient::get() | bounded retry loop, 4 exit paths | attempt ≤ 3; every path returns or throws |
-| engineer:atdd-mutate | recommend | ResidentialProxyHttpClient.php | new retry/error branches, covered by 4 tests | — |
+| mutation | recommend | ResidentialProxyHttpClient.php | new retry/error branches, covered by 4 tests | — |
 | lean | recommend | ResidentialProxyHttpClient::getMaskedProxyUrl() | regex masker, unbounded input shapes | output never contains the password substring |
-| introversion scan | recommend | tests/Unit/Http/* | 2 new test files | — |
-| crap-analyzer | skip | — | CP7 already ran on these commits (max CRAP 6) | — |
+| introversion | recommend | tests/Unit/Http/* | 2 new test files | — |
+| crap | skip | — | CP7 already ran on these commits (max CRAP 6) | — |
 | refine | skip | — | CP6 handoff covers these commits | — |
 ```
 

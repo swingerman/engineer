@@ -16,6 +16,7 @@ Usage:
 import json
 import os
 import re
+import subprocess
 import sys
 
 import dae_resolve
@@ -156,61 +157,98 @@ def real_run_gap(feature_dir, rec):
     return None
 
 
-# advisor row tool -> (name in harden_results, result key). Rows for other tools
-# (refine, crap, arch-check) ran at CP6/CP7 and leave no harden result.
-_HARDEN_KEY = (("mutat", "mutation_score"), ("introvert", "introversion"),
-               ("tla", "formal"), ("lean", "formal"))
-
-
 def _is_num(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
-def harden_errors(hr, rec, root, manifest):
+def _intro_errors(hr, root, manifest, row):
+    v = hr.get("introversion")
+    if isinstance(v, dict) and isinstance(v.get("status"), str) and "skipped" not in v:
+        return []
+    return ["harden_results.introversion: selected row introversion needs a result with a "
+            "status (skipped is only for unselected rows)"]
+
+
+def _formal_errors(tool):
+    def check(hr, root, manifest, row):
+        form = hr.get("formal")
+        if isinstance(form, list) and any(
+                isinstance(f, dict) and f.get("tool") == tool
+                and f.get("verdict") in ("holds", "violated", "provisional") for f in form):
+            return []
+        return ["harden_results.formal has no verdict for selected %s" % tool]
+    return check
+
+
+# THE closed table of advisor row ids -> validator of a selected row's result (None: ran at an
+# earlier checkpoint, leaves no harden result). Row ids match refinement-advisor's output.
+# An id not here is an error. HARDEN_TOOLS must each have a row: every tool gets a verdict.
+HARDEN_TOOLS = {"introversion": _intro_errors, "mutation": lambda *a: _mutation_errors(*a[:3]),
+                "tlaplus": _formal_errors("tlaplus"), "lean": _formal_errors("lean")}
+ROW_TOOLS = {**HARDEN_TOOLS, "refine": None, "crap": None, "arch": None}
+
+
+def harden_errors(hr, rec, root, manifest, fix=False):
     """Errors in a harden_results block; [] = every selected row has a checked result.
 
     Fails closed: anything malformed is an error naming its field. `rec` is the
     feature/fix frontmatter (for effective_autonomy), `manifest` None if invalid.
+    `fix` adds the fix-only bug-line gate.
     """
     if not isinstance(hr, dict):
         return ["harden_results is missing or not a mapping"]
     adv = hr.get("advisor")
     rows = adv.get("rows") if isinstance(adv, dict) else None
-    if not isinstance(rows, list):
-        return ["harden_results.advisor.rows must be a list of {tool, verdict, selected}"]
+    if not isinstance(rows, list) or not rows:
+        return ["harden_results.advisor.rows must be a non-empty list of {tool, verdict, selected}"]
     errs = []
     for i, r in enumerate(rows):
         if not (isinstance(r, dict) and isinstance(r.get("tool"), str)
-                and isinstance(r.get("verdict"), str) and isinstance(r.get("selected"), bool)):
-            errs.append("harden_results.advisor.rows[%d] needs tool (str), verdict (str), "
-                        "selected (bool)" % i)
+                and r.get("verdict") in ("recommend", "skip") and isinstance(r.get("selected"), bool)):
+            errs.append("harden_results.advisor.rows[%d] needs tool (str), verdict "
+                        "(recommend|skip), selected (bool)" % i)
+        elif r["tool"] not in ROW_TOOLS:
+            errs.append("harden_results.advisor.rows[%d].tool %r is not one of %s"
+                        % (i, r["tool"], sorted(ROW_TOOLS)))
     if errs:
         return errs
     by = adv.get("decided_by")
     if by not in ("human", "advisor"):
         return ["harden_results.advisor.decided_by must be human or advisor"]
-    if by == "advisor":
-        level = dae_resolve.effective_autonomy(rec, manifest, dae_resolve.changed_paths(root))
-        if level != "high":
-            errs.append("harden_results.advisor.decided_by: advisor needs effective autonomy "
-                        "high (is %s); the human must decide" % level)
-    form = hr.get("formal")
-    form = form if isinstance(form, list) else []
-    for r in (r for r in rows if r["selected"]):
-        key = next((k for sub, k in _HARDEN_KEY if sub in r["tool"].lower()), None)
-        if key == "formal":
-            tool = "tla" if "tla" in r["tool"].lower() else "lean"
-            if not any(isinstance(f, dict) and tool in str(f.get("tool", "")).lower()
-                       and f.get("verdict") in ("holds", "violated", "provisional") for f in form):
-                errs.append("harden_results.formal has no verdict for selected %s" % r["tool"])
-        elif key:
-            v = hr.get(key)
-            if not (_is_num(v) or (isinstance(v, dict) and "skipped" not in v)):
-                errs.append("harden_results.%s: selected row %s has no result (skipped is "
-                            "only for unselected rows)" % (key, r["tool"]))
-        if key == "mutation_score":
-            errs += _mutation_errors(hr, root, manifest)
+    seen = {r["tool"] for r in rows}
+    errs += ["harden_results.advisor.rows has no row for %s" % t for t in HARDEN_TOOLS if t not in seen]
+    level = dae_resolve.effective_autonomy(rec, manifest, dae_resolve.changed_paths(root))
+    if by == "advisor" and level != "high":
+        errs.append("harden_results.advisor.decided_by: advisor needs effective autonomy "
+                    "high (is %s); the human must decide" % level)
+    for r in rows:
+        if r["verdict"] == "recommend" and not r["selected"] and (level == "high" or by != "human"):
+            errs.append("harden_results.advisor.rows: recommended %s is not selected; only a "
+                        "human may deselect it, and not at autonomy high" % r["tool"])
+        check = ROW_TOOLS[r["tool"]]
+        if r["selected"] and check:
+            errs += check(hr, root, manifest, r)
+    if not isinstance(hr.get("arch_check"), dict):
+        errs.append("harden_results.arch_check must be recorded")
+    if fix and hr.get("bug_line_mutation_confirmed") is not True:
+        errs.append("harden_results.bug_line_mutation_confirmed must be true")
     return errs
+
+
+def _commit_errors(hr, root):
+    sha = hr.get("mutation_commit")
+    if not (isinstance(sha, str) and re.fullmatch(r"[0-9a-f]{7,40}", sha)):
+        return ["harden_results.mutation_commit must be the SHA the score was measured on"]
+    r = subprocess.run(["git", "-C", root, "rev-parse", "--verify", "--quiet", sha + "^{commit}"],
+                       capture_output=True, text=True)
+    full = r.stdout.strip() if r.returncode == 0 else None
+    verified = str(hr.get("mutation_commit_verified") or "")
+    if full and verified != full:
+        return ["harden_results.mutation_commit resolves: record mutation_commit_verified: %s" % full]
+    if not full and verified != sha:
+        return ["harden_results.mutation_commit %s is not a commit here and has no matching "
+                "mutation_commit_verified" % sha]
+    return []
 
 
 def _mutation_errors(hr, root, manifest):
@@ -225,9 +263,7 @@ def _mutation_errors(hr, root, manifest):
     elif _is_num(floor) and score < floor:
         errs.append("harden_results.mutation_score %s is below mutation_score_min %s"
                     % (score, floor))
-    sha = hr.get("mutation_commit")
-    if not (isinstance(sha, str) and re.fullmatch(r"[0-9a-f]{7,40}", sha)):
-        errs.append("harden_results.mutation_commit must be the SHA the score was measured on")
+    errs += _commit_errors(hr, root)
     path = hr.get("mutation_budget")
     if not isinstance(path, str):
         return errs + ["harden_results.mutation_budget must be the ledger path"]

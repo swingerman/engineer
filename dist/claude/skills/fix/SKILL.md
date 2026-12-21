@@ -99,7 +99,7 @@ Run `engineer:arch-check` on each touched feature. Run `crap-analyzer` on the fi
 
 ### Step 7 — Harden (CP8 + CONFIRM-FIRST GATE 2)
 
-Run `/engineer.harden` in **fix mode** over the fix diff (its mutation runs go through `dae_mutbudget.py`). It runs the refinement-advisor, then whichever of the introversion scan, mutation testing and TLA+/Lean checks the advisor recommends and effective autonomy approves, then the arch re-check. A fix to a retry, race or parser bug is a strong formal candidate. For a fix, effective autonomy comes from `${DAE_CORE}/scripts/dae_resolve.py --autonomy <feature_dir | fix.md>` (a `critical` or user-blocking fix is `low`, so it always asks the human). It records `harden_results.{advisor, introversion, mutation_score, formal, arch_check}` in this fix record.
+Run `/engineer.harden` in **fix mode** over the fix diff (its mutation runs go through `dae_mutbudget.py`). It runs the refinement-advisor, then whichever of the introversion scan, mutation testing and TLA+/Lean checks the advisor recommends and effective autonomy approves, then the arch re-check. A fix to a retry, race or parser bug is a strong formal candidate. For a fix, effective autonomy comes from `${DAE_CORE}/scripts/dae_resolve.py --autonomy <feature_dir | fix.md>` (a `critical` or user-blocking fix is `low`, so it always asks the human). It records `harden_results.{advisor, introversion, mutation_score, mutation_commit, mutation_commit_verified, mutation_budget, formal, arch_check}` in this fix record (shape in `references/artifact-template.md`). A selected row with no result, an unknown row `tool`, a score under `mutation_score_min`, a commit that doesn't resolve (and has no `mutation_commit_verified`), or an over-budget ledger blocks close.
 
 Then the fix-specific gate:
 
@@ -117,7 +117,7 @@ Write approved findings to `gap_analysis[*]`. Determine blockers via `blocker_ca
 
 ### Step 9 — Close
 
-Run `${DAE_CORE}/scripts/dae_fix.py --validate <fix-file>` (with `status: closed`) and `close_ready(rec)`. Hard preconditions: pin confirmed, hardened (including bug-line gate), `gap_analysis` non-empty, no unresolved blockers.
+Run `${DAE_CORE}/scripts/dae_fix.py --validate <fix-file>` (with `status: closed`) and `close_ready(rec)`. Hard preconditions: pin confirmed, `harden_results` passing `dae_handoff.harden_errors` (run by `--validate`, including the bug-line gate), `gap_analysis` non-empty, no unresolved blockers.
 
 Emit a handoff that reference-links each `feature_refs[*]/progress.md`. Set `status: closed`.
 

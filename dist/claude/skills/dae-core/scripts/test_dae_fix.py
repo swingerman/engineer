@@ -252,18 +252,6 @@ class TestValidateFix(unittest.TestCase):
         errors = dae_fix.validate_fix(rec)
         self.assertTrue(any("handoff_path" in e for e in errors))
 
-    def test_validate_fix_closed_rejects_missing_arch_check(self):
-        rec = self._closed_rec()
-        del rec["harden_results"]["arch_check"]
-        errors = dae_fix.validate_fix(rec)
-        self.assertTrue(any("arch_check" in e for e in errors))
-
-    def test_validate_fix_closed_rejects_missing_bug_line_mutation(self):
-        rec = self._closed_rec()
-        rec["harden_results"]["bug_line_mutation_confirmed"] = False
-        errors = dae_fix.validate_fix(rec)
-        self.assertTrue(any("bug_line_mutation_confirmed" in e for e in errors))
-
     def test_validate_fix_closed_rejects_empty_gap_analysis(self):
         rec = self._closed_rec()
         rec["gap_analysis"] = []
@@ -333,51 +321,6 @@ class TestIsPinConfirmed(unittest.TestCase):
             "pin_confirmation": None,
         }
         self.assertTrue(dae_fix.is_pin_confirmed(rec))
-
-
-class TestIsHardened(unittest.TestCase):
-    """Tests for is_hardened function"""
-
-    def test_hardened_true_case(self):
-        """Scenario 9a: True case"""
-        rec = {
-            "harden_results": {
-                "bug_line_mutation_confirmed": True,
-                "mutation_score": 0.95,
-                "arch_check": "passed",
-            }
-        }
-        self.assertTrue(dae_fix.is_hardened(rec))
-
-    def test_hardened_false_case_missing_confirmation(self):
-        """Scenario 9b: False when bug_line_mutation_confirmed is missing"""
-        rec = {
-            "harden_results": {
-                "mutation_score": 0.95,
-                "arch_check": "passed",
-            }
-        }
-        self.assertFalse(dae_fix.is_hardened(rec))
-
-    def test_hardened_false_case_missing_score(self):
-        """False when mutation_score is missing"""
-        rec = {
-            "harden_results": {
-                "bug_line_mutation_confirmed": True,
-                "arch_check": "passed",
-            }
-        }
-        self.assertFalse(dae_fix.is_hardened(rec))
-
-    def test_hardened_false_case_missing_arch_check(self):
-        """False when arch_check is missing"""
-        rec = {
-            "harden_results": {
-                "bug_line_mutation_confirmed": True,
-                "mutation_score": 0.95,
-            }
-        }
-        self.assertFalse(dae_fix.is_hardened(rec))
 
 
 class TestBlockerCategories(unittest.TestCase):
@@ -538,24 +481,6 @@ class TestCloseReady(unittest.TestCase):
                 "bug_line_mutation_confirmed": True,
                 "mutation_score": 0.95,
                 "arch_check": "passed",
-            },
-            "gap_analysis": [{"category": "none"}],
-            "followups": [],
-        }
-        self.assertFalse(dae_fix.close_ready(rec))
-
-    def test_close_ready_rejects_not_hardened(self):
-        """Scenario 16c: rejects not hardened"""
-        rec = {
-            "status": "gap-analyzed",
-            "feature_refs": ["auth-module"],
-            "pin_confirmation": {
-                "feature_refs": [
-                    {"feature": "auth-module", "red_run": {"result": "red"}},
-                ]
-            },
-            "harden_results": {
-                "bug_line_mutation_confirmed": False,
             },
             "gap_analysis": [{"category": "none"}],
             "followups": [],

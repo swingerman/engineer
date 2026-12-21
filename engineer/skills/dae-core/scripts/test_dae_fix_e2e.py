@@ -80,7 +80,6 @@ class HappyPathScenarios(FixE2EBase):
         # Harden
         rec["harden_results"] = dict(_GOOD_HARDEN)
         rec["status"] = "hardened"
-        self.assertTrue(dae_fix.is_hardened(rec))
         self.assertFalse(dae_fix.close_ready(rec))  # gap_analysis empty
 
         # Gap analysis — one advisory finding
@@ -191,33 +190,6 @@ class GateRejectionScenarios(FixE2EBase):
         self.assertFalse(dae_fix.has_unresolved_blockers(rec))
         self.assertTrue(dae_fix.close_ready(rec))
 
-    def test_scenario_9_bug_line_mutation_gate_rejects(self):
-        """bug_line_mutation_confirmed=False → is_hardened False; flip → True."""
-        rec = dae_fix.parse_fix(self._build_artifact(
-            slug="2026-05-25-null-deref", title="Null deref in profile"))
-        rec["feature_refs"] = ["077-profile"]
-        rec["pin_confirmation"] = _RED_PIN("077-profile", "profile.spec.md")
-        rec["status"] = "pinned"
-        self.assertTrue(dae_fix.is_pin_confirmed(rec))
-
-        # Harden with mutation gate failing
-        rec["harden_results"] = {"bug_line_mutation_confirmed": False,
-                                 "mutation_score": 0.88, "arch_check": "passed"}
-        rec["status"] = "hardened"
-        self.assertFalse(dae_fix.is_hardened(rec))
-
-        rec["gap_analysis"] = [{"category": "none", "finding": "trivial"}]
-        rec["status"] = "gap-analyzed"
-        self.assertFalse(dae_fix.close_ready(rec))
-
-        # Fix mutation gate
-        rec["harden_results"]["bug_line_mutation_confirmed"] = True
-        self.assertTrue(dae_fix.is_hardened(rec))
-        self.assertTrue(dae_fix.close_ready(rec))
-
-
-class BlockerRuleScenarios(FixE2EBase):
-
     def test_scenario_5_loose_fix_no_feature(self):
         """Empty feature_refs → is_pin_confirmed True; no_feature gap; list_open_fixes works."""
         artifact_text = self._build_artifact(
@@ -265,7 +237,6 @@ class BlockerRuleScenarios(FixE2EBase):
                                  "followup": {"action": "Forbid cross-layer", "target": "charter.md"}}]
         rec["followups"] = [{"category": "architecture_violation", "status": "open"}]
         self.assertTrue(dae_fix.is_pin_confirmed(rec))
-        self.assertTrue(dae_fix.is_hardened(rec))
         self.assertIn("architecture_violation", dae_fix.blocker_categories(rec))
         self.assertTrue(dae_fix.has_unresolved_blockers(rec))
         self.assertFalse(dae_fix.close_ready(rec))
@@ -315,7 +286,6 @@ class BlockerRuleScenarios(FixE2EBase):
         rec["fix_commits"] = ["textfix01"]
         rec["harden_results"] = dict(_GOOD_HARDEN)
         rec["status"] = "hardened"
-        self.assertTrue(dae_fix.is_hardened(rec))
 
         rec["gap_analysis"] = [{"category": "none",
                                  "finding": "Trivial typo; no methodology gap."}]

@@ -6,6 +6,7 @@ Run: python3 -m unittest test_dae_handoff -v
 import json
 import os
 import shutil
+import subprocess
 import tempfile
 import unittest
 
@@ -441,32 +442,54 @@ def _yaml_val(x, depth):
     return " %s\n" % ("null" if x is None else str(x).lower() if isinstance(x, bool) else x)
 
 
+def _git(root, *args):
+    return subprocess.run(["git", "-C", root, "-c", "user.email=t@t", "-c", "user.name=t", *args],
+                          capture_output=True, text=True, check=True).stdout.strip()
+
+
 class HardenGateTests(unittest.TestCase):
     """CP8 can't be complete without code-checked results for the selected rows."""
-    SHA = "a" * 40
 
-    def _project(self, created=dh.HARDEN_CUTOFF, used=1):
-        root = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, root)
-        os.makedirs(os.path.join(root, ".engineer"))
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root)
+        _git(self.root, "init", "-q")
+        _git(self.root, "commit", "--allow-empty", "-m", "x")
+        self.sha = _git(self.root, "rev-parse", "HEAD")
+
+    def _project(self, created=dh.HARDEN_CUTOFF, used=1, level="low"):
+        root = self.root
+        os.makedirs(os.path.join(root, ".engineer"), exist_ok=True)
         with open(os.path.join(root, ".engineer", "manifest.yml"), "w") as f:
             f.write("methodology_version: 1\nroadmap:\n  type: local\ntracker:\n  type: local\n"
-                    "verify_app: none\nquality_thresholds:\n  mutation_score_min: 70\n")
+                    "verify_app: none\nquality_thresholds:\n  mutation_score_min: 70\n"
+                    "autonomy:\n  default_level: %s\n" % level)
         fdir = os.path.join(root, "features", "001-a")
-        os.makedirs(os.path.join(fdir, "handoffs"))
+        os.makedirs(os.path.join(fdir, "handoffs"), exist_ok=True)
         with open(os.path.join(fdir, "feature.md"), "w") as f:
-            f.write("---\nslug: 001-a\ncreated: %s\n---\n" % created)
+            f.write("---\nslug: 001-a\ncreated: %s\nautonomy_level: %s\n---\n" % (created, level))
         with open(os.path.join(fdir, "mutation-budget.json"), "w") as f:
             json.dump({"mutants_used": used, "rounds_used": 0}, f)
         return fdir
 
-    def _hr(self, **over):
-        hr = {"advisor": {"decided_by": "human",
-                          "rows": [{"tool": "atdd-mutate", "verdict": "recommend", "selected": True}]},
-              "mutation_score": 80, "mutation_commit": self.SHA,
-              "mutation_budget": "features/001-a/mutation-budget.json"}
+    def _hr(self, rows=None, **over):
+        """A clean block: mutation recommended+selected, the other CP8 tools skipped."""
+        rows = rows if rows is not None else [{"tool": "mutation", "verdict": "recommend", "selected": True}] + [
+            {"tool": t, "verdict": "skip", "selected": False}
+            for t in ("introversion", "tlaplus", "lean")]
+        hr = {"advisor": {"decided_by": "human", "rows": rows},
+              "mutation_score": 80, "mutation_commit": self.sha,
+              "mutation_commit_verified": self.sha,
+              "mutation_budget": "features/001-a/mutation-budget.json",
+              "arch_check": {"status": "clean"}}
         hr.update(over)
         return hr
+
+    def _rows(self, **verdicts):
+        """Rows for the four CP8 tools: tool=(verdict, selected)."""
+        d = {"introversion": ("skip", False), "mutation": ("skip", False),
+             "tlaplus": ("skip", False), "lean": ("skip", False), **verdicts}
+        return [{"tool": t, "verdict": v, "selected": sel} for t, (v, sel) in d.items()]
 
     def _gate(self, fdir, hr):
         text = _handoff("harden", "v", 8).replace(
@@ -475,24 +498,68 @@ class HardenGateTests(unittest.TestCase):
             f.write(text)
         return dh.gate(fdir, 8)
 
+    def _blocked(self, field, hr, **project):
+        ok, msg = self._gate(self._project(**project), hr)
+        self.assertFalse(ok, field)
+        self.assertIn(field, msg)
+
     def test_clean_passes(self):
         self.assertTrue(self._gate(self._project(), self._hr())[0])
 
     def test_blocked(self):
-        adv = self._hr()["advisor"]
-        cases = {
-            "no result": self._hr(mutation_score=None),
-            "skipped": self._hr(mutation_score={"skipped": "meh"}),
-            "mutation_score": self._hr(mutation_score=40),
-            "mutation_commit": self._hr(mutation_commit="HEAD"),
-            "mutation_budget": self._hr(mutation_budget="nope.json"),
-            "decided_by": self._hr(advisor=dict(adv, decided_by="advisor")),
-            "advisor.rows": self._hr(advisor={"decided_by": "human"}),
-        }
-        for field, hr in cases.items():
-            ok, msg = self._gate(self._project(), hr)
-            self.assertFalse(ok, field)
-            self.assertIn(field, msg)
+        for field, over in {
+            "is below mutation_score_min": dict(mutation_score=40),
+            "mutation_score must be": dict(mutation_score=None),
+            "mutation_score must be ": dict(mutation_score={"skipped": "meh"}),
+            "mutation_budget": dict(mutation_budget="nope.json"),
+            "arch_check": dict(arch_check=None),
+            "decided_by": dict(advisor={"decided_by": "advisor", "rows": self._hr()["advisor"]["rows"]}),
+        }.items():
+            self._blocked(field, self._hr(**over))
+
+    def test_introversion_selected_needs_a_result(self):
+        rows = self._rows(introversion=("recommend", True))
+        for intro in ({"skipped": "meh"}, {}, None):
+            self._blocked("harden_results.introversion", self._hr(rows=rows, introversion=intro))
+        ok, _ = self._gate(self._project(), self._hr(rows=rows, introversion={"status": "ok"}))
+        self.assertTrue(ok)
+
+    def test_formal_selected_needs_a_verdict(self):
+        rows = self._rows(lean=("recommend", True))
+        self._blocked("harden_results.formal", self._hr(rows=rows))
+        self._blocked("harden_results.formal", self._hr(rows=rows, formal=[{"tool": "tlaplus", "verdict": "holds"}]))
+        ok, _ = self._gate(self._project(), self._hr(
+            rows=rows, formal=[{"tool": "lean", "verdict": "holds"}]))
+        self.assertTrue(ok)
+
+    def test_unknown_tool_named(self):
+        rows = self._hr()["advisor"]["rows"] + [{"tool": "frobnicate", "verdict": "skip", "selected": False}]
+        self._blocked("frobnicate", self._hr(rows=rows))
+
+    def test_rows_must_be_non_empty_and_cover_hardening_tools(self):
+        self._blocked("advisor.rows", self._hr(advisor={"decided_by": "human"}))
+        self._blocked("non-empty", self._hr(rows=[]))
+        self._blocked("no row for introversion", self._hr(rows=[
+            {"tool": "mutation", "verdict": "recommend", "selected": True},
+            {"tool": "crap", "verdict": "skip", "selected": False}]))
+
+    def test_recommended_rows_selected_at_high(self):
+        rows = self._rows(mutation=("recommend", False))
+        self._blocked("recommended mutation is not selected", self._hr(rows=rows), level="high")
+        adv = {"decided_by": "advisor", "rows": rows}
+        self._blocked("recommended mutation is not selected", self._hr(advisor=adv), level="high")
+
+    def test_human_may_deselect_below_high(self):
+        rows = self._rows(mutation=("recommend", False))
+        ok, _ = self._gate(self._project(level="medium"), self._hr(rows=rows, mutation_score=None))
+        self.assertTrue(ok)
+
+    def test_commit_must_resolve_or_be_verified(self):
+        self._blocked("deadbee", self._hr(mutation_commit="deadbee", mutation_commit_verified=None))
+        self._blocked("mutation_commit_verified", self._hr(mutation_commit_verified=None))
+        ok, _ = self._gate(self._project(), self._hr(mutation_commit="deadbee",
+                                                     mutation_commit_verified="deadbee"))
+        self.assertTrue(ok)  # squash-merged: the recorded check stands in
 
     def test_missing_harden_results_blocked(self):
         fdir = self._project()
@@ -501,16 +568,23 @@ class HardenGateTests(unittest.TestCase):
         self.assertIn("harden_results", dh.gate(fdir, 8)[1])
 
     def test_over_budget_blocked(self):
-        ok, msg = self._gate(self._project(used=999), self._hr())
-        self.assertFalse(ok)
-        self.assertIn("over the manifest limits", msg)
-
-    def test_unselected_needs_no_result(self):
-        hr = self._hr(mutation_score=None)
-        hr["advisor"]["rows"][0]["selected"] = False
-        self.assertTrue(self._gate(self._project(), hr)[0])
+        self._blocked("over the manifest limits", self._hr(), used=999)
 
     def test_old_feature_warns(self):
         ok, msg = self._gate(self._project(created="2026-12-20"), self._hr(mutation_score=40))
         self.assertTrue(ok)
         self.assertIn("WARNING", msg)
+
+    def test_fix_close_uses_same_check(self):
+        import dae_fix
+        self._project(level="high")
+        fixes = os.path.join(self.root, "fixes")
+        os.makedirs(fixes)
+        rec = {"slug": "2026-12-22-x", "title": "X", "status": "closed", "severity": "high",
+               "blocks_user": False, "harden_results": self._hr(bug_line_mutation_confirmed=True)}
+        harden = lambda r: [e for e in dae_fix.validate(r, fixes)[0] if "harden_results" in e]  # noqa: E731
+        self.assertEqual(harden(rec), [])
+        self.assertTrue(harden(dict(rec, harden_results=self._hr())))  # bug-line gate
+        self.assertTrue(harden(dict(rec, harden_results=self._hr(
+            rows=self._rows(introversion=("recommend", True)), bug_line_mutation_confirmed=True))))
+        self.assertFalse(hasattr(dae_fix, "is_hardened"))
