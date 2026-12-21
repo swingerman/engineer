@@ -1,8 +1,8 @@
 # Mutation Testing Reference
 
-## Preferred Approach: Custom Mutation Tool
+## Custom Mutation Tool (opt-in)
 
-The preferred approach is to build a project-specific mutation tool that
+Only with `manifest.mutation.tool: custom`, or when the language has no framework. Build once, commit, reuse. Build a project-specific mutation tool that
 walks the AST/source tree, applies one mutation at a time, runs targeted
 tests, and reports survivors. This follows the methodology Uncle Bob
 developed for [empire-2025](https://github.com/unclebob/empire-2025/blob/master/docs/plans/2026-02-21-mutation-testing.md).
