@@ -9,6 +9,7 @@ This helper writes the deterministic part, and only on the working tree:
   - feature.md          status: done
   - progress.md         CP8 row done (full lane) + CURRENT header "awaiting merge"
   - local roadmap       dae_roadmap.py mark <roadmap_ref> shipped (if the feature has one)
+  - compaction          dae_compact.py: sidecars -> history.yml (removed paths are in `written`)
 The caller (harden / express) stages those plus the verify-app feature-map row and
 the in-repo session-summary entry, then makes the commit. merged_at is never
 written: it is unknowable before merge (the external tracker sync adds it).
@@ -27,6 +28,7 @@ import os
 import re
 import sys
 
+import dae_compact
 import dae_handoff
 import dae_resolve
 import dae_reconcile
@@ -80,6 +82,10 @@ def ship(feature_dir):
     slug = os.path.basename(os.path.normpath(feature_dir))
     if m and dae_roadmap.mark(feature_dir, m.group(1), "shipped", slug):
         written.append(dae_roadmap.roadmap_path(feature_dir))
+    # last: the ship commit carries history.yml and the sidecar deletions
+    folded = dae_compact.compact(feature_dir)
+    if folded["removed"]:
+        written += [folded["history"], *folded["removed"]]
     return {"feature": slug, "written": written}
 
 

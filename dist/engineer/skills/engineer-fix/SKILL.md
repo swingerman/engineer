@@ -119,7 +119,7 @@ Write approved findings to `gap_analysis[*]`. Determine blockers via `blocker_ca
 
 Run `${DAE_CORE}/scripts/dae_fix.py --validate <fix-file>` (with `status: closed`) and `close_ready(rec, fix_file)` (it finds the methodology root from the fix file's path, not the cwd). Hard preconditions: pin confirmed, `harden_results` passing `dae_handoff.harden_errors` (run by both `--validate` and `close_ready`, including the bug-line gate), `gap_analysis` non-empty, no unresolved blockers.
 
-Emit a handoff that reference-links each `feature_refs[*]/progress.md`. Set `status: closed`.
+Emit a handoff that reference-links each `feature_refs[*]/progress.md`. Set `status: closed`. Then, as the branch's last commit before merge, run `${DAE_CORE}/scripts/dae_compact.py <fix-file>` (folds the mutation-budget sidecar; a no-op without one).
 
 Then dispatch per `${DAE_CORE}/references/handoff-dispatch.md`: advisory followups already landed in `.engineer/consolidation.md` (no dispatch — `next` surfaces them); blocker followups are already applied. Auto-invoke `/engineer-progress-log` to propagate the closure entry to each affected feature's `progress.md` at autonomy `medium`/`high`; confirm-then-dispatch at `low`.
 

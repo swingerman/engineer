@@ -77,13 +77,7 @@ def _feature_lead_times(root):
             continue
         created = time.mktime((int(m.group(1)), int(m.group(2)), int(m.group(3)),
                                0, 0, 0, 0, 0, -1))
-        hdir = os.path.join(d, "handoffs")
-        last = None
-        if os.path.isdir(hdir):
-            mtimes = [os.path.getmtime(os.path.join(hdir, h))
-                      for h in os.listdir(hdir) if h.endswith(".md")]
-            if mtimes:
-                last = max(mtimes)
+        last = max((r["mtime"] for r in dae_resolve.handoff_rows(d)), default=None)
         if last and last >= created:
             days.append((last - created) / DAY)
     return days
@@ -120,13 +114,12 @@ def _governance(root):
     if not os.path.isdir(fdir):
         return rows
     for name in sorted(os.listdir(fdir)):
-        hdir = os.path.join(fdir, name, "handoffs")
-        if not os.path.isdir(hdir):
+        if not os.path.isdir(os.path.join(fdir, name)):
             continue
-        hs = [h for h in os.listdir(hdir) if h.endswith(".md")]
+        hs = dae_resolve.handoff_rows(os.path.join(fdir, name))
         if not hs:
             continue
-        last = max(os.path.getmtime(os.path.join(hdir, h)) for h in hs)
+        last = max(r["mtime"] for r in hs)
         rows.append({"feature": name, "artifact_versions": len(hs),
                      "last_touched": time.strftime("%Y-%m-%d", time.localtime(last))})
     rows.sort(key=lambda r: r["artifact_versions"], reverse=True)

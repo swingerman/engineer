@@ -201,6 +201,7 @@ aesthetic one.
 | `dae_dup.py` | Duplicate-code detection (`jscpd` by default, configurable), fed into Refine's Reuse lens |
 | `dae_gherkin.py` | Portable Gherkin → IR parser (+ `_convert`, `_mutate` siblings) |
 | `dae_reconcile.py` | Reconciles feature state against git/PR reality |
+| `dae_compact.py` | At merge, folds a feature's handoffs, evidence and sidecars into `history.yml` |
 | `dae_release.py` | Version bump + cache sync for the plugins themselves |
 | `dae_commit.py` | Commit with bounded retry and safe stale-lock removal |
 | `dae_roadmap.py` · `dae_tracker_local.py` | Roadmap + tracker drivers |
@@ -283,7 +284,7 @@ pipeline and on the roadmap.
 
 ## What's in the plugin
 
-One plugin, `engineer` (0.49.0), three parts:
+One plugin, `engineer` (0.50.0), three parts:
 
 | Part | What |
 |---|---|

@@ -337,6 +337,74 @@ def frontmatter_file(path):
     return fm, None
 
 
+# --------------------------------------------------------------------------
+# Compacted history (dae_compact.py writes it) — the one reader
+# --------------------------------------------------------------------------
+
+def history_path(target):
+    """Where a feature dir's (or fix.md's) history lives."""
+    return target + ".history.yml" if target.endswith(".md") else os.path.join(target, "history.yml")
+
+
+def read_history(target):
+    """(history dict, error | None). No history file is ({}, None)."""
+    path = history_path(target)
+    try:
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+        if not (isinstance(data, dict) and all(
+                isinstance(r, dict) and isinstance(r.get("file"), str)
+                for r in data.get("handoffs") or [])):
+            raise ValueError("not a history mapping")
+    except FileNotFoundError:
+        return {}, None
+    except (OSError, ValueError, TypeError) as e:
+        return {}, "%s unreadable: %s" % (os.path.basename(path), e)
+    return data, None
+
+
+def handoff_rows(feature_dir):
+    """Every handoff, by name: history.yml rows overlaid with the handoffs/*.md still on disk.
+
+    Row: {file, mtime, data, error, raw, gauntlet_cleared}. `data` is the frontmatter, or
+    None when it did not parse cleanly (`raw` then holds the block and `error` says why)."""
+    rows = {}
+    for r in read_history(feature_dir)[0].get("handoffs") or []:
+        data, raw, error = r.get("frontmatter"), r.get("raw"), None
+        if data is None:
+            error = r.get("error") or "%s unreadable" % r["file"]
+        rows[r["file"]] = {"file": r["file"], "mtime": r.get("mtime") or 0, "data": data,
+                           "raw": raw, "error": error,
+                           "gauntlet_cleared": bool(r.get("gauntlet_cleared"))}
+    hdir = os.path.join(feature_dir, "handoffs")
+    for name in os.listdir(hdir) if os.path.isdir(hdir) else []:
+        if not name.endswith(".md"):
+            continue
+        path = os.path.join(hdir, name)
+        data, error = frontmatter_file(path)
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            text = fh.read()
+        rows[name] = {"file": name, "mtime": os.path.getmtime(path),
+                      "data": None if error else data,
+                      "raw": (extract_frontmatter(text) or "") if error else None,
+                      "error": error, "gauntlet_cleared": "stopped_by: clear" in text}
+    return [rows[n] for n in sorted(rows)]
+
+
+def read_ledger(path):
+    """The mutation budget ledger at `path`, from disk or from the history that absorbed it."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return json.load(fh)
+    except FileNotFoundError:
+        d, name = os.path.split(path)
+        target = d if name == "mutation-budget.json" else path[:-len(".mutation-budget.json")]
+        text = read_history(target)[0].get("mutation_budget")
+        if not isinstance(text, str):
+            raise
+        return json.loads(text)
+
+
 def feature_exists(feature_dir):
     return os.path.isfile(os.path.join(feature_dir, "feature.md"))
 

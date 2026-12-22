@@ -27,7 +27,7 @@ It is deliberately **not** invoked at every checkpoint exit: this is a per-sessi
 
 1. **Resolve + scope** — resolve the methodology root + manifest via `${DAE_CORE}/scripts/dae_resolve.py` (see `references/resolving.md`). Scope = the feature(s) the session touched (default: current branch; multiple → an entry in each; none → nothing to log, stop).
 2. **Gather** — synthesize from this session's `handoffs/*.md`, git activity on the branch, and conversation context (decisions, problems, deferrals).
-3. **Append the entry** — append (never overwrite) to `features/NNN-<slug>/session-log.md`:
+3. **Append the entry** (skip a feature with `history.yml`: it is compacted, and a new log would block its merge) — append (never overwrite) to `features/NNN-<slug>/session-log.md`:
 
 ```markdown
 ## Session — <ISO date> <start>–<end>

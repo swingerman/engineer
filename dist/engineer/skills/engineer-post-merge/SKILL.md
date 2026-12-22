@@ -53,8 +53,8 @@ The branch-hygiene skill that runs **immediately** after a PR merges — not def
 5b. **External tracker sync only.** If a tracker is configured, push the merge
    (it may record `merged_at` there; never in tracked files). No file writes.
 
-6. **Session log.** The session-summary entry lives in the ship commit when
-   `session-log.md` is in the repo. Auto-invoke `/engineer-session-summary`
+6. **Session log.** A shipped feature is compacted (`history.yml`): it has no
+   `session-log.md`, so write none. Auto-invoke `/engineer-session-summary`
    post-merge only if the log is outside the repo, or the feature had no ship
    commit; the entry then goes external-only, never a new commit on main.
 

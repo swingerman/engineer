@@ -121,11 +121,13 @@ create one TodoWrite todo per step. See
    refuses without complete CP7 and CP8 handoffs (the merged-unverified check now
    happens here, not after merge) and writes `feature.md status: done`,
    `progress.md` (CP8 row done + CURRENT header "awaiting merge"; run
-   `/engineer-progress-log` for the rest of the handoff-derived rows) and the
-   local roadmap `shipped` mark. Also stage the verify-app feature-map row
+   `/engineer-progress-log` first for the rest of the handoff-derived rows) and the
+   local roadmap `shipped` mark. It ends by compacting the feature
+   (`dae_compact.py`: handoffs, evidence and other in-flight sidecars become
+   `history.yml`). Also stage the verify-app feature-map row
    (`references/verify-app-skill.md`, if the feature added a user-facing
-   surface) and the session-summary entry if `session-log.md` is in the repo.
-   Commit them together as `ship: <slug>`. Never write `merged_at` here (unknown
+   surface). Commit them together as `ship: <slug>`, with
+   `git add -A <feature-dir>` so the deletions are in it. Never write `merged_at` here (unknown
    before merge; the external tracker sync adds it). Review follow-up commits
    after this one are fine; do not squash it away or revert it in a rebase.
 

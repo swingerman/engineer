@@ -65,15 +65,14 @@ def handoff_results(feature_dir):
     """(harden_results of the latest CP8 handoff, crap_results of the latest CP7 one).
 
     A value is None when none is recorded, or an error string when a handoff is unreadable."""
-    hdir = os.path.join(feature_dir, "handoffs")
     out = {7: None, 8: None}
-    for name in sorted(os.listdir(hdir)) if os.path.isdir(hdir) else []:
-        if not name.endswith(".md"):
-            continue
-        try:
-            data = _frontmatter(os.path.join(hdir, name))
-        except (OSError, dae_resolve.ManifestError) as e:
-            return ("unreadable handoffs/%s: %s" % (name, e),) * 2
+    err = dae_resolve.read_history(feature_dir)[1]
+    if err:
+        return (err,) * 2
+    for row in dae_resolve.handoff_rows(feature_dir):
+        name, data = row["file"], row["data"]
+        if row["error"]:
+            return ("unreadable handoffs/%s: %s" % (name, row["error"]),) * 2
         if isinstance(data, dict) and str(data.get("checkpoint")) in ("7", "8"):
             key, field = (7, "crap_results") if str(data["checkpoint"]) == "7" else (8, "harden_results")
             old = out[key]
