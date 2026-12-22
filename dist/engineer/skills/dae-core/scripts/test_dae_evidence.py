@@ -71,6 +71,17 @@ class EvidenceTest(unittest.TestCase):
         self.assertEqual(len([r for r in rows if r["url"]]), 2)
         self.assertTrue(dh.gate(fdir, 7)[0], dh.gate(fdir, 7)[1])
 
+    def test_symlinks_never_uploaded(self):
+        fdir, root = self._media()
+        os.symlink(os.path.join(fdir, "feature.md"), os.path.join(fdir, "evidence", "x.png"))
+        with mock.patch.object(de, "_gh", side_effect=AssertionError("uploaded")):
+            with self.assertRaisesRegex(ValueError, "symlink"):
+                de.upload(fdir)
+        os.rename(os.path.join(fdir, "evidence"), os.path.join(fdir, "real"))
+        os.symlink("real", os.path.join(fdir, "evidence"))
+        with self.assertRaisesRegex(ValueError, "symlink"):
+            de.upload(fdir)
+
     def test_local_media_and_bad_entries_blocked(self):
         ok_url = "https://github.com/user-attachments/assets/a0"
         good = {"url": ok_url, "sha256": "0" * 64, "bytes": 3}

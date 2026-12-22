@@ -108,9 +108,13 @@ def upload(target):
     root, manifest = _manifest(target)
     evidence_dir = os.path.join(target, "evidence")
     inline, items = [], []
+    if os.path.islink(evidence_dir):  # a link would publish whatever it points at
+        raise ValueError("%s is a symlink: not uploading" % evidence_dir)
     for base, _, names in sorted(os.walk(evidence_dir)):
         for name in sorted(names):
             path = os.path.join(base, name)
+            if os.path.islink(path):
+                raise ValueError("%s is a symlink: not uploading" % path)
             if os.path.getsize(path) == 0:
                 raise ValueError("%s is empty: the run failed, capture it again" % path)
             if not is_pr_media(path, manifest):
