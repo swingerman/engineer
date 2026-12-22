@@ -65,7 +65,7 @@ create one TodoWrite todo per step. See
    `dae_mutbudget.py scope <root> <changed functions from the diff>` (`ALL` only when
    `mutation.scope: all`). Run `engineer:atdd-mutate` on exactly that scope, then
    `engineer:kill-mutants` on the survivors. Both call `dae_mutbudget.py` (exit 5 = this commit is already scored: do not run mutation; exit 4 = over
-   budget: stop, report the survivors, do not continue) with the feature dir (fix mode: the fix file); the script derives the ledger path. Dispatch the
+   budget: stop, report the survivors, do not continue; exit 6 = the ledger or history.yml is unreadable: stop and fix it) with the feature dir (fix mode: the fix file); the script derives the ledger path. Dispatch the
    mutation runs and re-runs at `model_class: economy`; only the agent writing kill tests
    stays on inherit. Record the ledger path (see above) as `harden_results.mutation_budget`. The tool is the `tool` that
    `dae_mutool.py resolve <root>` prints; record it as `harden_results.mutation_tool`. If a test was flagged in Step 3 **and**
