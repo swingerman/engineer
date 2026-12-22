@@ -7,7 +7,9 @@ handoff, a sha256 per deleted or cited evidence file) and then deletes them.
 pipeline/, formal/, tla/ (executable, re-runnable) and every other file stay.
 Refuses unless the feature is `status: done` (fix: `closed`): in-flight work needs
 its sidecars. Also refuses, before deleting anything, when PR media was never
-uploaded (dae_evidence.compaction_gap): that would destroy the only copy. dae_ship.py sets done first, then calls this.
+uploaded (compaction_gap: every media file about to be deleted passes
+dae_evidence.entry_gap): that would destroy the only copy. dae_ship.py sets done
+first, then calls this.
 
 Each handoff's body is kept verbatim minus its procedural narration (DROP_HEADINGS:
 "What I did" and the like). A heading that is not listed is kept.
@@ -82,6 +84,26 @@ def _files(path):
     return [os.path.join(r, f) for r, _, fs in os.walk(path) for f in fs]
 
 
+def compaction_gap(feature_dir):
+    """(why compaction must not delete anything yet | None, {sha256: url} of uploaded media)."""
+    runs = [r["data"]["real_run"] for r in dae_resolve.handoff_rows(feature_dir)
+            if r["data"] and isinstance(r["data"].get("real_run"), dict)]
+    ctx = dae_evidence.context(feature_dir, runs)
+    root = ctx["root"]
+    todo = [(e, rr.get("pr_comment")) for rr in runs for e in dae_evidence.entries(rr)
+            if isinstance(e, dict) or os.path.isfile(os.path.join(root, e))]
+    # these go into history.yml as text, so deleting them loses nothing
+    hdir = os.path.join(feature_dir, "handoffs")
+    folded = (os.path.join(feature_dir, "run-graph.yml"), dae_mutbudget.ledger_path(feature_dir))
+    for path in (f for d in pending(feature_dir) for f in _files(d)):
+        if path in folded or (os.path.dirname(path) == hdir and path.endswith(".md")):
+            continue
+        if dae_evidence.is_pr_media(path, ctx["manifest"]):
+            todo.append((os.path.relpath(os.path.realpath(path), os.path.realpath(root)), None))
+    why = next(filter(None, (dae_evidence.entry_gap(ctx, e, c) for e, c in todo)), None)
+    return why, ctx["uploaded"]
+
+
 def _evidence_row(path, root):
     with open(path, "rb") as f:
         data = f.read()
@@ -125,7 +147,7 @@ def compact(target):
         if n not in KEPT and os.path.join(target, n) not in doomed]}
     if not doomed:
         return out
-    why, uploaded = (None, {}) if fix else dae_evidence.compaction_gap(target)
+    why, uploaded = (None, {}) if fix else compaction_gap(target)
     if why:
         raise ValueError("refusing to compact: %s" % why)
 

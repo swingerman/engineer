@@ -372,11 +372,8 @@ def audit(feature_dir):
     complete = set()
     real_run_gaps, real_run_warnings = [], []
     harden_gaps, harden_warnings = [], []
-    created = _feature_field(feature_dir, "created")
-    # feature-init has written `created:` since 0.35, so a feature with none is an old in-flight
-    # one (warn). A `created:` that is present but malformed is strict (before_cutoff is False).
-    legacy = created is None or before_cutoff(created, REAL_RUN_CUTOFF)
-    harden_legacy = created is None or before_cutoff(created, HARDEN_CUTOFF)
+    legacy = dae_resolve.feature_is_legacy(feature_dir, REAL_RUN_CUTOFF)  # old in-flight: warn
+    harden_legacy = dae_resolve.feature_is_legacy(feature_dir, HARDEN_CUTOFF)
     for fname, rec in _all_records(feature_dir):
         if rec["checkpoint"] is None or not _rec_complete(rec):
             continue

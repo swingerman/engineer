@@ -5,8 +5,9 @@ A file is PR media when it has a media extension or is larger than manifest
 `evidence.max_inline_kb` (default 200). Small text logs stay in the tree until
 compaction. CP7 (dae_handoff), compaction (dae_compact) and dae_ship all judge
 evidence with the validator here. Media cited by path counts only when it is old
-(feature created before MEDIA_CUTOFF, or the same bytes already at the
-merge-base with master); otherwise it needs a url and sha256.
+(dae_resolve.feature_is_legacy at MEDIA_CUTOFF, or the same bytes already at
+the merge-base with origin's default branch; no origin ref = not old); otherwise
+it needs a url and sha256. Uploaded media must not also be in the git index.
 
   ignore  appends the media patterns to the methodology root's .gitignore, so
           media cannot be committed. Run it before capturing evidence.
@@ -77,8 +78,8 @@ def entries(real_run):
     return [e if isinstance(e, dict) else str(e) for e in ev]
 
 
-def _git(root, *args):
-    p = subprocess.run(["git", "-C", root, *args], capture_output=True)
+def _git(root, *args, stdin=None):
+    p = subprocess.run(["git", "-C", root, *args], capture_output=True, input=stdin)
     return p.stdout if p.returncode == 0 else None
 
 
@@ -109,8 +110,9 @@ def _uploaded_gap(root, entry, comment):
 
 
 def _at_merge_base(root, path, sha):
-    """True if these exact bytes were already at `path` at the merge-base with master."""
-    for ref in ("origin/HEAD", "origin/master", "origin/main", "master", "main"):
+    """True if these exact bytes were already at `path` at the merge-base with origin's default
+    branch. Local branches never count: on local master the merge-base is HEAD itself."""
+    for ref in ("origin/HEAD", "origin/master", "origin/main"):
         base = _git(root, "merge-base", "HEAD", ref)
         if base:
             blob = _git(root, "show", "%s:./%s" % (base.decode().strip(), path))
@@ -118,10 +120,32 @@ def _at_merge_base(root, path, sha):
     return False
 
 
+def _tracked_gap(ctx, sha, size):
+    """None unless these bytes are in the git index, under any path.
+    ponytail: compares raw blobs, so media behind an LFS or clean filter is not seen."""
+    root = ctx["root"]
+    if ctx["index"] is None:  # {size: blob ids}, read once
+        listed = _git(root, "ls-files", "-s", "-z", "--", ":/")
+        ids = b"".join(r.split()[1] + b"\n" for r in (listed or b"").split(b"\0") if r)
+        sizes = _git(root, "cat-file", "--batch-check", stdin=ids)
+        if listed is None or sizes is None:
+            return "cannot read the git index to check uploaded evidence"
+        ctx["index"] = {}
+        for line in sizes.split(b"\n"):
+            part = line.split()
+            if len(part) == 3 and part[1] == b"blob":  # not a submodule or a missing object
+                ctx["index"].setdefault(int(part[2]), set()).add(part[0].decode())
+    for blob in ctx["index"].get(size, ()):
+        data = _git(root, "cat-file", "blob", blob)
+        if data is None or hashlib.sha256(data).hexdigest() == sha:
+            return ("real_run evidence with sha256 %s is uploaded but also tracked in git: "
+                    "git rm --cached it, git keeps only hashes" % sha)
+    return None
+
+
 def context(feature_dir, real_runs):
     """What entry_gap needs to know about one feature and its real_run blocks."""
     root, manifest = _manifest(feature_dir)
-    created = dae_resolve.feature_frontmatter(feature_dir)[0].get("created")
     rows = dae_resolve.read_history(feature_dir)[0].get("evidence") or []
     uploaded = {r.get("sha256"): r["url"] for r in rows if r.get("url")}
     for rr in real_runs:
@@ -129,14 +153,15 @@ def context(feature_dir, real_runs):
             if isinstance(e, dict) and not _uploaded_gap(root, e, rr.get("pr_comment")):
                 uploaded[e["sha256"]] = e["url"]
     return {"root": root, "manifest": manifest, "rows": rows, "uploaded": uploaded,
-            "legacy": created is None or dae_resolve.before_cutoff(created, MEDIA_CUTOFF)}
+            "index": None, "legacy": dae_resolve.feature_is_legacy(feature_dir, MEDIA_CUTOFF)}
 
 
 def entry_gap(ctx, entry, comment=None):
     """None if this entry is real evidence, else why not. The one validator."""
     root = ctx["root"]
     if isinstance(entry, dict):
-        return _uploaded_gap(root, entry, comment)
+        return (_uploaded_gap(root, entry, comment)
+                or _tracked_gap(ctx, entry["sha256"], entry["bytes"]))
     full = os.path.join(root, entry)
     if os.path.exists(full):
         if not os.path.isfile(full) or os.path.getsize(full) == 0:
@@ -151,28 +176,14 @@ def entry_gap(ctx, entry, comment=None):
             return None
         sha, media = row.get("sha256"), is_media(entry) or row["bytes"] > _limit(ctx["manifest"])
     # ponytail: existence only; a captured-after-CP5 check would need git history
-    if (media and not ctx["legacy"] and sha not in ctx["uploaded"]
-            and not _at_merge_base(root, entry, sha)):
+    if not media or _at_merge_base(root, entry, sha):
+        return None
+    if sha in ctx["uploaded"]:
+        return _tracked_gap(ctx, sha, os.path.getsize(full) if os.path.isfile(full) else row["bytes"])
+    if not ctx["legacy"]:
         return ("real_run evidence %s is PR media: run dae_evidence.py upload and cite "
                 "its url + sha256" % entry)
     return None
-
-
-def compaction_gap(feature_dir):
-    """(why compaction must not delete anything yet | None, {sha256: url} of uploaded media)."""
-    runs = [r["data"]["real_run"] for r in dae_resolve.handoff_rows(feature_dir)
-            if r["data"] and isinstance(r["data"].get("real_run"), dict)]
-    ctx = context(feature_dir, runs)
-    root = ctx["root"]
-    todo = [(e, rr.get("pr_comment")) for rr in runs for e in entries(rr)
-            if isinstance(e, dict) or os.path.isfile(os.path.join(root, e))]
-    for base, _, names in os.walk(os.path.join(feature_dir, "evidence")):
-        for name in names:
-            path = os.path.join(base, name)
-            if not name.startswith(".") and is_pr_media(path, ctx["manifest"]):
-                todo.append((os.path.relpath(os.path.realpath(path), os.path.realpath(root)), None))
-    why = next(filter(None, (entry_gap(ctx, e, c) for e, c in todo)), None)
-    return why, ctx["uploaded"]
 
 
 def ignore(start, extra=()):

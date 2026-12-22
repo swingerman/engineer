@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import subprocess
@@ -115,7 +116,71 @@ class EvidenceTest(unittest.TestCase):
         git(root, "add", "-f", SHOT)
         self.assertIn("PR media", dh.gate(fdir, 7)[1])
         git(root, "commit", "-qm", "on master already")
+        git(root, "update-ref", "refs/remotes/origin/master", "HEAD")
         self.assertTrue(dh.gate(fdir, 7)[0])
+
+    def _cited(self, entry="    - %s\n" % SHOT, comment=""):
+        fdir, root = self._media()
+        self._write(fdir, "real_run:\n  skill: verify-web\n%s  evidence:\n%s" % (comment, entry))
+        return fdir, root
+
+    def _commit(self, root, *paths):
+        git(root, "add", "-f", *paths or ["features/001-a/feature.md"])
+        git(root, "commit", "-qm", "c")
+
+    def test_only_readable_frontmatter_without_created_is_legacy(self):
+        for head in ("---\ncreated: 2026-12-22\n", "---\nslug: a\n", "---\ncreated:\n---\n",
+                     "---\ncreated: ~\n---\n", "---\ncreated: null\n---\n",
+                     "---\ncreated: 12/22/2026\n---\n", "---\ncreated: [2026\n---\n", "# a\n", ""):
+            fdir, _ = self._cited()
+            with open(os.path.join(fdir, "feature.md"), "w") as f:
+                f.write(head)
+            self.assertFalse(dh.gate(fdir, 7)[0], repr(head))
+        with open(os.path.join(fdir, "feature.md"), "w") as f:
+            f.write("---\nslug: 001-a\n---\n")
+        self.assertTrue(dh.gate(fdir, 7)[0])
+
+    def test_compaction_checks_every_media_file_it_deletes(self):
+        for rel in ("evidence/.shot.png", "handoffs/shot.png", "run.visual-check.png",
+                    "x.visual-check/shot.png"):
+            fdir, _ = self._cited("    - features/001-a/evidence/run.txt\n")
+            os.remove(os.path.join(fdir, "evidence", "shot.png"))
+            os.remove(os.path.join(fdir, "evidence", "big.log"))
+            path = os.path.join(fdir, rel)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "wb") as f:
+                f.write(b"png")
+            self._done(fdir)
+            with self.assertRaisesRegex(ValueError, "refusing to compact", msg=rel):
+                dae_compact.compact(fdir)
+            self.assertTrue(os.path.isfile(path), rel)
+
+    def test_no_origin_ref_fails_closed(self):
+        fdir, root = self._cited()
+        self._commit(root, SHOT)  # local master only: merge-base would be HEAD
+        self.assertIn("PR media", dh.gate(fdir, 7)[1])
+
+    def test_media_committed_or_changed_on_the_branch_blocked(self):
+        for on_master in (False, True):
+            fdir, root = self._cited()
+            self._commit(root, *([SHOT] if on_master else []))
+            git(root, "update-ref", "refs/remotes/origin/master", "HEAD")
+            git(root, "checkout", "-qb", "feature")
+            if on_master:
+                with open(os.path.join(root, SHOT), "wb") as f:
+                    f.write(b"changed")
+            self._commit(root, SHOT)
+            self.assertIn("PR media", dh.gate(fdir, 7)[1], on_master)
+
+    def test_uploaded_media_also_tracked_in_git_blocked(self):
+        url = "https://github.com/user-attachments/assets/a0"
+        sha = hashlib.sha256(b"png").hexdigest()
+        entry = "    - url: %s\n      sha256: \"%s\"\n      bytes: 3\n" % (url, sha)
+        for cited in (entry, entry + "    - %s\n" % SHOT):
+            fdir, root = self._cited(cited, "  pr_comment: %s\n" % PR)
+            self.assertTrue(dh.gate(fdir, 7)[0], dh.gate(fdir, 7)[1])
+            git(root, "add", "-f", SHOT)
+            self.assertIn("tracked in git", dh.gate(fdir, 7)[1])
 
     def test_upload_failures_delete_and_release_nothing(self):
         for fail, old, message in ((("pr", "view"), False, "pr view"), (None, True, "2.99"),
