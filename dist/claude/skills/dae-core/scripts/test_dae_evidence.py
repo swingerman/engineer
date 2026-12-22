@@ -270,5 +270,23 @@ class EvidenceTest(unittest.TestCase):
         self.assertEqual(files["features/001-a/session-log.md"], big)
 
 
+    def test_symlinked_sidecar_dir_never_walked(self):
+        for name in ("handoffs", "x.visual-check"):
+            fdir, root = self._media()
+            outside = os.path.join(root, "outside")
+            os.makedirs(outside)
+            with open(os.path.join(outside, "private.png"), "wb") as f:
+                f.write(b"secret")
+            if name == "handoffs":
+                os.rmdir(os.path.join(fdir, name))
+            os.symlink(outside, os.path.join(fdir, name))
+            self._done(fdir)
+            with mock.patch.object(de, "_gh", side_effect=AssertionError("uploaded")):
+                with self.assertRaisesRegex(ValueError, "symlink"):
+                    de.upload(fdir)
+            with self.assertRaisesRegex(ValueError, "symlink"):
+                dae_compact.compact(fdir)
+
+
 if __name__ == "__main__":
     unittest.main()

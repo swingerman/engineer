@@ -87,6 +87,10 @@ def pending(target):
 
 
 def files_under(path):
+    """Files of one sidecar. A linked directory is refused: walking it would publish, keep or
+    delete files that are not this feature's."""
+    if os.path.islink(path) and os.path.isdir(path):
+        raise ValueError("%s is a symlink: replace it with a real directory" % path)
     if not os.path.isdir(path):
         return [path]
     return [os.path.join(r, f) for r, _, fs in os.walk(path) for f in fs]
