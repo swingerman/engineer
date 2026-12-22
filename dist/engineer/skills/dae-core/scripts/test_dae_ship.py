@@ -11,7 +11,7 @@ FEATURE = "---\nslug: 042-x\nbranch: 042-x\nstatus: in-progress\n---\nbody\n"
 PROGRESS = "> ▶ CP8 Harden — 2/3 criteria met | NEXT: x | BLOCKED: none\n\n| 7 | Verify | done |\n| 8 | Harden | in-progress |\n"
 
 
-EXPRESS = FEATURE.replace("---\nbody", "gate_profile: {front: auto, verify: light, lane: express}\n---\nbody")
+EXPRESS = FEATURE.replace("---\nbody", "gate_profile: {front: auto, verify: human, lane: express}\n---\nbody")
 HANDOFF = "---\nskill: express\ncheckpoint: %s\nstatus: complete\nexit_criteria:\n  - met: true\n---\n"
 
 
@@ -23,6 +23,34 @@ def _mk(tmp, progress=PROGRESS, feature=FEATURE, handoff=None):
         open(os.path.join(d, "handoffs", "x.md"), "w").write(handoff)
     open(os.path.join(d, "progress.md"), "w").write(progress)
     return d
+
+
+class TestUnreadableFeature(unittest.TestCase):
+    """A non-UTF-8 feature.md fails every gate cleanly: a failing result, never a traceback."""
+
+    def _bad(self, tmp):
+        d = _mk(tmp)
+        open(os.path.join(d, "feature.md"), "wb").write(b"\xff\xfe\x00")
+        return d
+
+    def test_ship_refuses(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(ds.main([self._bad(tmp)]), 1)
+
+    def test_handoff_gate_fails(self):
+        import dae_handoff
+        with tempfile.TemporaryDirectory() as tmp:
+            ok, msg = dae_handoff.gate(self._bad(tmp), through=8)
+            self.assertFalse(ok)
+            self.assertIn("feature.md unreadable", msg)
+
+    def test_handoff_cli_exits_cleanly(self):
+        import subprocess, sys
+        with tempfile.TemporaryDirectory() as tmp:
+            p = subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__), "dae_handoff.py"),
+                                self._bad(tmp), "--through", "8"], capture_output=True, text=True)
+            self.assertEqual(p.returncode, 1)
+            self.assertNotIn("Traceback", p.stderr)
 
 
 class TestShip(unittest.TestCase):

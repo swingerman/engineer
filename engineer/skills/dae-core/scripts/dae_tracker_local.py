@@ -54,16 +54,8 @@ def read_checkpoint(feature_dir):
 
 def tracked_feature(feature_dir):
     """Build a TrackedFeature record from one features/NNN-slug/ folder."""
-    fm_path = os.path.join(feature_dir, "feature.md")
-    if not os.path.isfile(fm_path):
-        return None
-    with open(fm_path, "r", encoding="utf-8") as fh:
-        block = dae_resolve.extract_frontmatter(fh.read())
-    if block is None:
-        return None
-    try:
-        fm = dae_resolve.read_manifest(block)
-    except dae_resolve.ManifestError:
+    fm, err = dae_resolve.feature_frontmatter(feature_dir)
+    if err or not fm or not dae_resolve.feature_exists(feature_dir):
         return None
     record = {field: fm.get(field) for field in FRONTMATTER_FIELDS}
     record["current_checkpoint"] = read_checkpoint(feature_dir)
@@ -77,8 +69,8 @@ def list_features(start_dir):
         return None
     features_dir = os.path.join(root, "features")
     records = []
-    for fm_path in sorted(glob.glob(os.path.join(features_dir, "*", "feature.md"))):
-        record = tracked_feature(os.path.dirname(fm_path))
+    for feature_dir in sorted(glob.glob(os.path.join(features_dir, "*"))):
+        record = tracked_feature(feature_dir)
         if record is not None:
             records.append(record)
     return records

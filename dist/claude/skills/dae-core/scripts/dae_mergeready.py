@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """dae_mergeready.py — is this feature's PR hardened enough to auto-merge?
 
-The deterministic bar behind `gate_profile.verify: auto` (see
+The deterministic bar behind `verify: auto` (see
 `references/gate-profile.md`). Aggregates signals the pipeline already produces —
 plus the plain-prose check (`dae_prose.py`) — and is **fail-closed**: any signal it cannot
 affirmatively confirm green is a blocker → human.
@@ -17,7 +17,6 @@ import re
 import subprocess
 import sys
 
-import dae_advise
 import dae_diverse
 import dae_prose
 import dae_resolve
@@ -38,24 +37,6 @@ def _run(script, *args):
         return p.returncode, p.stdout, p.stderr
     except Exception as e:  # fail-closed: a check that can't run is not green
         return 127, "", str(e)
-
-
-def _frontmatter_text(feature_dir):
-    path = os.path.join(feature_dir, "feature.md")
-    try:
-        with open(path, encoding="utf-8", errors="replace") as fh:
-            text = fh.read()
-    except OSError:
-        return ""
-    m = re.match(r"^---\s*\n(.*?)\n---\s*(?:\n|$)", text, re.DOTALL)
-    return m.group(1) if m else ""
-
-
-def _field(fm_text, key):
-    m = re.search(r"(?m)^\s*%s:\s*(.+?)\s*$" % re.escape(key), fm_text)
-    if not m:
-        return None
-    return m.group(1).strip().strip('"').strip("'")
 
 
 def _has_gauntlet_bar(feature_dir):
@@ -97,11 +78,9 @@ def _merged_prs(root, k):
 
 def _guardrails(feature_dir, manifest, root):
     """Rules that force a human on an all-green bar -> [(name, ok, detail)]. Fail-closed."""
-    try:
-        fm = dae_advise._frontmatter(os.path.join(feature_dir, "feature.md"))
-    except (OSError, dae_resolve.ManifestError) as e:
-        fm = None
-        why = "unreadable feature.md: %s" % e
+    fm, why = dae_resolve.feature_frontmatter(feature_dir)
+    why = why or (None if dae_resolve.feature_exists(feature_dir) else "feature.md missing")
+    fm = None if why else fm
     out = []
     flagged = fm is None or dae_diverse.charter_flagged(fm)
     out.append(("not charter-flagged", not flagged, why if fm is None else "charter_flagged=%r" % fm.get("charter_flagged")))
@@ -155,23 +134,24 @@ def _ci_green(data, err):
 
 def gather(feature_dir, final_cp=LAST_CP):
     """Run every check → list of {name, ok, detail}. I/O lives here."""
-    fm = _frontmatter_text(feature_dir)
+    fm, fm_err = dae_resolve.feature_frontmatter(feature_dir)
     result = dae_resolve.resolve(feature_dir)
     root = result["methodology_root"] if result else os.path.abspath(feature_dir)
     checks = []
 
     # Eligibility + guardrails (from feature.md)
-    verify = _field(fm, "verify")  # gate_profile.verify (only `verify:` in frontmatter)
+    checks.append(("feature.md readable", fm_err is None, fm_err or "ok"))
+    verify = dae_resolve.gate_profile(feature_dir).verify
     checks.append(("verify:auto set", verify == "auto",
                    "verify=%r" % verify))
     autonomy = dae_resolve.effective_autonomy(
-        dae_resolve.read_manifest(fm) if fm else {},
+        fm,
         result["manifest"] if result and result["valid"] else None,
         dae_resolve.changed_paths(root))
     checks.append(("autonomy not low", autonomy != "low",
                    "effective autonomy=%r" % autonomy))
     checks += _guardrails(feature_dir, result["manifest"] if result and result["valid"] else None, root)
-    vm = _field(fm, "validation_method")
+    vm = fm.get("validation_method")
     checks.append(("validation_method default", not vm,
                    "non-default: %r" % vm if vm else "default"))
 
@@ -195,7 +175,7 @@ def gather(feature_dir, final_cp=LAST_CP):
     # Plain prose (references/plain-prose.md): changed artifacts + PR body
     hits = dae_prose.check_files(dae_prose.changed_md(feature_dir))
     checks.append(("artifact prose clean", not hits, _prose_detail(hits) or "clean"))
-    pr, pr_err = _pr_view(root, _field(fm, "branch"))
+    pr, pr_err = _pr_view(root, fm.get("branch"))
     if pr is None:
         checks.append(("PR body prose clean", False, pr_err))
     else:

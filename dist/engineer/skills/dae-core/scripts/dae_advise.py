@@ -53,20 +53,11 @@ def scored(hr, root):
     return head if head and hr.get("mutation_commit_verified") == head else None
 
 
-def _unparsed(v):
-    """The first scalar that is an unterminated flow list/map: read_manifest keeps it as text."""
-    if isinstance(v, str):
-        return v if v[:1] in "[{" else None
-    kids = v.values() if isinstance(v, dict) else v if isinstance(v, list) else ()
-    return next((u for u in map(_unparsed, kids) if u), None)
-
-
 def _frontmatter(path):
-    with open(path, encoding="utf-8") as f:
-        data = dae_resolve.read_manifest(dae_resolve.extract_frontmatter(f.read()) or "")
-    bad = _unparsed(data)
-    if bad:
-        raise dae_resolve.ManifestError("unterminated value %r" % bad)
+    """A handoff's or fix record's frontmatter; raises ManifestError when unreadable."""
+    data, err = dae_resolve.frontmatter_file(path)
+    if err:
+        raise dae_resolve.ManifestError(err)
     return data
 
 
@@ -100,11 +91,16 @@ def _load(target):
     fix = os.path.isfile(target)
     d = os.path.dirname(os.path.abspath(target)) if fix else target
     try:
-        fm = _frontmatter(target if fix else os.path.join(target, "feature.md"))
+        if fix:
+            fm = _frontmatter(target)
+        else:
+            fm, err = dae_resolve.feature_frontmatter(target)
+            if err or not dae_resolve.feature_exists(target):
+                raise dae_resolve.ManifestError(err or "feature.md unreadable: missing")
         if not isinstance(fm, dict):
-            raise dae_resolve.ManifestError("not a mapping")
-    except (OSError, dae_resolve.ManifestError) as e:
-        fm = "unreadable %s: %s" % (os.path.basename(target) if fix else "feature.md", e)
+            raise dae_resolve.ManifestError("%s unreadable: not a mapping" % os.path.basename(target))
+    except dae_resolve.ManifestError as e:
+        fm = str(e)
     res = dae_resolve.resolve(d) if os.path.isdir(d) else None
     root = res["methodology_root"] if res else os.path.abspath(d)
     manifest = res["manifest"] if res and res["valid"] else None

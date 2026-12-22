@@ -21,7 +21,6 @@ import subprocess
 import sys
 
 import dae_advise
-import dae_delegable
 import dae_resolve
 
 # Checkpoints 0 (Onboard) and 1.5 (Ready) are human/feature-init gated — they
@@ -335,12 +334,9 @@ def harden_gap(feature_dir, rec):
     res = dae_resolve.resolve(feature_dir)
     root = res["methodology_root"] if res else os.path.abspath(feature_dir)
     manifest = res["manifest"] if res and res["valid"] else None
-    try:
-        fm = dae_advise._frontmatter(os.path.join(feature_dir, "feature.md"))
-        if not isinstance(fm, dict):
-            raise dae_resolve.ManifestError("not a mapping")
-    except (OSError, dae_resolve.ManifestError) as e:
-        return "feature.md unreadable: %s" % e
+    fm, err = dae_resolve.feature_frontmatter(feature_dir)
+    if err:
+        return err
     errs = harden_errors(rec["harden_results"], fm, root, manifest,
                          crap=dae_advise.handoff_results(feature_dir)[1])[0]
     return "; ".join(errs) or None
@@ -436,12 +432,8 @@ def audit(feature_dir):
 
 
 def is_express(feature_dir):
-    """True only when feature.md affirmatively says gate_profile.lane: express (unreadable = full)."""
-    fm = dae_delegable.load_frontmatter(feature_dir)
-    gp = fm.get("gate_profile") if isinstance(fm, dict) else None
-    if isinstance(gp, str):  # the docs' flow form `{front: auto, lane: express}` reaches us as text
-        return re.fullmatch(r"\{[^{}]*\blane:\s*express\s*(,[^{}]*)?\}", gp.strip()) is not None
-    return isinstance(gp, dict) and gp.get("lane") == "express"
+    """True only when feature.md affirmatively says the express lane (unreadable = full)."""
+    return dae_resolve.gate_profile(feature_dir).lane == "express"
 
 
 def _express_gate(feature_dir):
@@ -458,6 +450,9 @@ def gate(feature_dir, through=None):
     NON_SKILL_CHECKPOINTS never count as gaps — they carry no skill handoff.
     On the express lane, `through` 7 or 8 is met by the express handoff instead.
     """
+    err = dae_resolve.feature_frontmatter(feature_dir)[1]
+    if err:
+        return False, err
     if through in (7, 8) and is_express(feature_dir):
         return _express_gate(feature_dir)
     a = audit(feature_dir)
@@ -489,15 +484,8 @@ def gate(feature_dir, through=None):
 
 def _feature_field(feature_dir, key):
     """feature.md frontmatter `<key>:` (first token, quotes stripped), or None."""
-    fm_path = os.path.join(feature_dir, "feature.md")
-    if not os.path.isfile(fm_path):
-        return None
-    with open(fm_path, encoding="utf-8") as f:
-        fm = dae_resolve.extract_frontmatter(f.read())
-    if not fm:
-        return None
-    m = re.search(r"^%s:[ \t]*(\S+)" % re.escape(key), fm, re.MULTILINE)
-    return m.group(1).strip("'\"") if m else None
+    v = dae_resolve.feature_frontmatter(feature_dir)[0].get(key)
+    return None if v is None else str(v)
 
 
 def _last_handoff(feature_dir):
@@ -534,7 +522,7 @@ def project_status(start_dir="."):
     out = []
     for name in sorted(os.listdir(features_dir)):
         fdir = os.path.join(features_dir, name)
-        if not os.path.isfile(os.path.join(fdir, "feature.md")):
+        if not dae_resolve.feature_exists(fdir):
             continue
         a = audit(fdir)
         out.append({

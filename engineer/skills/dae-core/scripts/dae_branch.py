@@ -16,22 +16,15 @@ import sys
 
 import dae_resolve
 
-_BRANCH_RE = re.compile(r"^branch:\s*(\S+)\s*$", re.MULTILINE)
 
 
 def expected_branch(feature_dir):
     """Resolve the feature's expected branch: feature.md frontmatter
     `branch:` (preferred), else the folder slug (basename with leading
     `NNN-` digit prefix stripped)."""
-    feature_md = os.path.join(feature_dir, "feature.md")
-    if os.path.isfile(feature_md):
-        with open(feature_md, encoding="utf-8") as f:
-            text = f.read()
-        fm = dae_resolve.extract_frontmatter(text)
-        if fm:
-            m = _BRANCH_RE.search(fm)
-            if m:
-                return m.group(1)
+    branch = dae_resolve.feature_frontmatter(feature_dir)[0].get("branch")
+    if branch:
+        return str(branch)
     name = os.path.basename(os.path.normpath(feature_dir))
     return re.sub(r"^\d+-", "", name)
 
@@ -61,6 +54,9 @@ def check(feature_dir, manifest):
     On mismatch the message names both branches and the `git checkout` fix."""
     if is_manual(manifest):
         return True, ""
+    err = dae_resolve.feature_frontmatter(feature_dir)[1]
+    if err:
+        return False, err
     branch = current_branch(feature_dir)
     if branch is None:
         return False, ("could not determine current branch "

@@ -76,7 +76,7 @@ class CliTests(unittest.TestCase):
 
     def test_unreadable_input_forces(self):
         self.write("feature.md", "---\nslug: a\nsize: [M\n---\n")  # unterminated list
-        self.assertIn("unreadable feature.md", self.forced()[0])
+        self.assertIn("feature.md unreadable", self.forced()[0])
         self.assertIn("unreadable", self.forced(os.path.join(self.root, "nope"))[0])
         self.write("feature.md", "---\nslug: a\nsize: M\n---\n")
         self.write("handoffs/h7.md", "---\ncheckpoint: 7\ncrap_results: [oops\n---\n")

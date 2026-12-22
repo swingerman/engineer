@@ -45,7 +45,6 @@ import dae_resolve
 
 DONE = "done"
 _STATUS_LINE_RE = re.compile(r"^status:[ \t]*.*$", re.MULTILINE)
-_STATUS_VAL_RE = re.compile(r"^status:[ \t]*(\S+)", re.MULTILINE)
 
 
 class ReconcileError(Exception):
@@ -64,15 +63,8 @@ def _run(cmd, cwd, timeout=20):
 
 def feature_status(feature_dir):
     """The feature.md frontmatter `status:`, or None if absent."""
-    fm_path = os.path.join(feature_dir, "feature.md")
-    if not os.path.isfile(fm_path):
-        return None
-    with open(fm_path, encoding="utf-8") as f:
-        fm = dae_resolve.extract_frontmatter(f.read())
-    if not fm:
-        return None
-    m = _STATUS_VAL_RE.search(fm)
-    return m.group(1) if m else None
+    status = dae_resolve.feature_frontmatter(feature_dir)[0].get("status")
+    return None if status is None else str(status)
 
 
 def is_verified(feature_dir):
@@ -156,8 +148,11 @@ def reconcile(feature_dir, apply=False):
     if not os.path.isdir(feature_dir):
         raise ReconcileError("no such feature dir: %s" % feature_dir)
     fm_path = os.path.join(feature_dir, "feature.md")
-    if not os.path.isfile(fm_path):
+    if not dae_resolve.feature_exists(feature_dir):
         raise ReconcileError("no feature.md in %s" % feature_dir)
+    err = dae_resolve.feature_frontmatter(feature_dir)[1]
+    if err:
+        raise ReconcileError(err)
 
     state = pr_merge_state(feature_dir)
     status = feature_status(feature_dir)

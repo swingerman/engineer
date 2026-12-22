@@ -33,29 +33,39 @@ Two dials, carried on `feature.md` as `gate_profile: { front, verify }`:
 
 - **`front`** — `auto` (no front gate; agent runs CP2→CP4 and dispatches CP5) ·
   `bundled` (one human approval of ACs+spec+plan before CP5).
-- **`verify`** — `light` · `standard` · `heavy` · `auto`. Sets how hard the
-  human validates at the back gate; feeds `validation_method` and `plan`'s Test
-  strategy depth. It never lowers the objective gates: acceptance + CRAP always
-  run, and CP8's mutation and formal checks run wherever the refinement-advisor
-  recommends them, with a recorded reason whenever one is skipped. It dials
-  the *human's* attention. `auto` is the top
-  notch: **no human back gate — merge when the deterministic merge-readiness bar
-  is green, else fall back to human.** See "verify: auto" below; it is never a
-  size default.
+- **`verify`** — `human` · `auto`. `human` (the default): a human validates at
+  the back gate; feeds `validation_method` and `plan`'s Test strategy. It never
+  lowers the objective gates: acceptance + CRAP always run, and CP8's mutation
+  and formal checks run wherever the refinement-advisor recommends them, with a
+  recorded reason whenever one is skipped. `auto`: **no human back gate — merge
+  when the deterministic merge-readiness bar is green, else fall back to
+  human.** See "verify: auto" below; it is never a size default.
+
+The profile is read in one place, `dae_resolve.gate_profile(feature_dir)` →
+`{size, front, verify, lane, warnings}` (`lane`: `full` · `express`). It accepts block or
+flow YAML and fails closed: unreadable input is lane `full`, verify `human`.
+`dae_ontology` errors on an unknown value or key.
+
+**Migrating:** `light`, `standard` and `heavy` were retired (nothing read them).
+They read as `human` with an ontology warning for one release. Rewrite a project once (frontmatter only; body prose is left alone):
+
+```
+python3 ${DAE_CORE}/scripts/dae_resolve.py --migrate-verify features/*/
+```
 
 ## Size sets the default
 
 `size` (S/M/L/XL, from `feature-init`) picks the default profile — small
-features earn trust cheaply and want eyes on the result; large features earn
-their upfront spec and lean on the automated gates:
+features earn trust cheaply; large features earn their upfront spec and lean on
+the automated gates. `verify` is `human` at every size:
 
 | `size` | `front` | `verify` | reading |
 |---|---|---|---|
-| **XS** | `auto` | `light` | the express lane — one pass, no chain, code-first (below) |
-| **S** | `auto` | `heavy` | barely spec it, but look hard at the result |
-| **M** | `bundled` | `standard` | one front approval, normal verify |
-| **L** | `bundled` | `standard` | real front spec+arch, normal verify |
-| **XL** | `bundled` | `light` | invest upfront; trust the gauntlet + tests at the end |
+| **XS** | `auto` | `human` | the express lane — one pass, no chain, code-first (below) |
+| **S** | `auto` | `human` | barely spec it, but look hard at the result |
+| **M** | `bundled` | `human` | one front approval |
+| **L** | `bundled` | `human` | real front spec+arch |
+| **XL** | `bundled` | `human` | invest upfront; the gauntlet + tests carry the middle |
 
 **XS is the express lane** (`gate_profile.lane: express`): one born-die agent
 runs intake→implement→verify in a single context, no per-checkpoint handoff
@@ -91,7 +101,7 @@ touches a charter-flagged path is size-small (→ `front: auto`) yet autonomy-
 capped to `low` → it gets **full per-checkpoint review**, not `auto`. Effort
 never overrides safety.
 
-The `verify` dial is unaffected by autonomy — it is back-gate depth, not
+The `verify` dial is unaffected by autonomy — it is who owns the back gate, not
 dispatch. But **`verify: auto` still yields to `low`**: a `low` feature is never
 auto-merged (see below). And neither dial ever bypasses the **external-write
 gate** (`handoff-dispatch.md`): outward/self-modifying writes always ask, except
@@ -111,7 +121,7 @@ cannot affirmatively confirm is a blocker → human.
 **Guardrails — these force human even on an all-green bar:**
 
 - **Opt-in, default `human`.** `verify: auto` is a deliberate per-project trust
-  decision; it is **never** a size default (the size table tops out at `light`).
+  decision; it is **never** a size default (the size table is `human` throughout).
 - **`autonomy_level: low`** (incl. charter-capped) → human. Safety wins here too.
 - A **qualitative surface with no cleared gauntlet bar** → human. You cannot
   auto-merge "does it feel right" without a bar. `feature.md` marks the surface
@@ -147,8 +157,8 @@ explicit field; absence is not `auto`, it is "unchanged".
 - `plan` (CP4) — under `bundled` **at `medium`/`high`**, drafts the full plan
   without the mid-way architecture-confirm stop, then presents the **front
   bundle** (acs+spec+plan) for one approval; under `auto`, dispatches CP5
-  directly; at `low`, per-checkpoint. Test strategy depth follows `verify`.
-- the merge point (post-CP7 verification) — the back gate's human depth follows
+  directly; at `low`, per-checkpoint. Test strategy follows `verify`.
+- the merge point (post-CP7 verification) — the back gate follows
   `verify`; under `verify: auto` it consults `dae_mergeready.py` and may
   auto-merge on a green bar (guardrails above), else hands to the human.
 

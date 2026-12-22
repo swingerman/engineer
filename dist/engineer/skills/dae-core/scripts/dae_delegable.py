@@ -90,21 +90,6 @@ def evaluate(fm, manifest, mcp_has_stdio, git_state, paths=None, valid=True):
     return ("local" if blockers else "cloud"), blockers
 
 
-def load_frontmatter(feature_dir):
-    """feature.md frontmatter as a dict, {} if unparseable, None if absent."""
-    path = os.path.join(feature_dir, "feature.md")
-    if not os.path.isfile(path):
-        return None
-    with open(path, "r", encoding="utf-8") as fh:
-        block = dae_resolve.extract_frontmatter(fh.read())
-    if block is None:
-        return {}
-    try:
-        return dae_resolve.read_manifest(block)
-    except Exception:
-        return {}
-
-
 def mcp_has_stdio(root):
     """True if the repo's committed .mcp.json declares any stdio MCP server.
 
@@ -159,9 +144,12 @@ def main(argv):
     feature_dir = argv[0]
     start_dir = argv[1] if len(argv) > 1 else feature_dir
 
-    fm = load_frontmatter(feature_dir)
-    if fm is None:
+    if not dae_resolve.feature_exists(feature_dir):
         sys.stderr.write("no feature.md in %s\n" % feature_dir)
+        return 2
+    fm, err = dae_resolve.feature_frontmatter(feature_dir)
+    if err:
+        sys.stderr.write(err + "\n")
         return 2
 
     resolved = dae_resolve.resolve(start_dir)

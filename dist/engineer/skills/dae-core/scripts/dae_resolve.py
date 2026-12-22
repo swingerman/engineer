@@ -161,6 +161,22 @@ def _tokenize(text):
     return out
 
 
+class _Quoted(str):
+    """A quoted scalar: text by intent, so never an unterminated flow value."""
+
+
+def _flow_map(inner):
+    """`k: v, k: v` -> dict, or None when malformed (a value holding `:`, `{` or `[`),
+    so the caller keeps the text and every reader fails closed on it."""
+    out = {}
+    for part in (inner.split(',') if inner.strip() else []):
+        k, sep, v = part.partition(':')
+        if not sep or not k.strip() or any(c in v for c in ':{}[]'):
+            return None
+        out[k.strip()] = _parse_scalar(v)
+    return out
+
+
 def _parse_scalar(s):
     """A scalar token -> Python value (str/int/float/bool/None/list)."""
     s = s.strip()
@@ -169,8 +185,12 @@ def _parse_scalar(s):
         if not inner:
             return []
         return [_parse_scalar(x) for x in inner.split(',')]
+    if s.startswith('{') and s.endswith('}'):
+        flow = _flow_map(s[1:-1])
+        if flow is not None:
+            return flow
     if len(s) >= 2 and s[0] == s[-1] and s[0] in ('"', "'"):
-        return s[1:-1]
+        return _Quoted(s[1:-1])
     low = s.lower()
     if low in ('true', 'yes'):
         return True
@@ -280,6 +300,118 @@ def extract_frontmatter(text):
         if lines[i].strip() == "---":
             return "\n".join(lines[1:i])
     return None
+
+
+# --------------------------------------------------------------------------
+# gate_profile — the one reader (block or flow form; fails closed)
+# --------------------------------------------------------------------------
+
+_SIZES = {"XS", "S", "M", "L", "XL"}
+_GP_ENUMS = {"front": {"auto", "bundled"}, "verify": {"auto", "human"}, "lane": {"full", "express"}}
+_GP_SAFE = {"front": None, "verify": "human", "lane": "full"}  # unreadable -> these
+_LEGACY_VERIFY = {"light", "standard", "heavy"}  # ponytail: drop with the warning one release after 0.49.0
+
+
+def _unterminated(v):
+    """The first scalar left as an unterminated flow list/map (read_manifest keeps it as text)."""
+    if isinstance(v, str):
+        return v if v[:1] in "[{" and not isinstance(v, _Quoted) else None
+    kids = v.values() if isinstance(v, dict) else v if isinstance(v, list) else ()
+    return next((u for u in map(_unterminated, kids) if u), None)
+
+
+def frontmatter_file(path):
+    """(frontmatter dict, error | None) for a markdown file. Never raises: an unreadable file,
+    a parse error (UnicodeDecodeError is a ValueError) or an unterminated flow value gives
+    ({}, "<name> unreadable: ..."). No frontmatter is ({}, None)."""
+    name = os.path.basename(path)
+    try:
+        with open(path, encoding="utf-8") as fh:
+            block = extract_frontmatter(fh.read())
+        fm = read_manifest(block) if block else {}
+    except (OSError, ValueError, ManifestError) as e:
+        return {}, "%s unreadable: %s" % (name, e)
+    bad = _unterminated(fm)
+    if bad:
+        return {}, "%s unreadable: unterminated value %r" % (name, bad)
+    return fm, None
+
+
+def feature_exists(feature_dir):
+    return os.path.isfile(os.path.join(feature_dir, "feature.md"))
+
+
+def feature_frontmatter(feature_dir):
+    """(frontmatter dict, error | None) for a feature. THE reader of feature.md: every gate goes
+    through it, so each says "feature.md unreadable: ..." the same way. A missing feature.md is
+    ({}, None); check feature_exists."""
+    if not feature_exists(feature_dir):
+        return {}, None
+    return frontmatter_file(os.path.join(feature_dir, "feature.md"))
+
+
+class _Profile(dict):
+    """The profile dict, also readable as attributes, so callers never spell a field as a quoted key."""
+    __getattr__ = dict.__getitem__
+
+
+def gate_profile_check(fm):
+    """(profile, problems) from a feature.md frontmatter dict. problems: [(severity, message)].
+
+    profile = {size, front, verify, lane}. Absent or invalid fields take the safe value:
+    lane full, verify human, front/size None. A legacy verify (light/standard/heavy) reads
+    as human and warns; any other unknown value or key is an error."""
+    fm = fm if isinstance(fm, dict) else {}
+    problems = []
+    gp = fm.get("gate_profile")
+    if gp is not None and not isinstance(gp, dict):
+        problems.append(("error", "gate_profile: unreadable %r (want {front, verify, lane})" % (gp,)))
+    gp = gp if isinstance(gp, dict) else {}
+    for k in sorted(set(gp) - set(_GP_ENUMS)):
+        problems.append(("error", "gate_profile.%s: unknown key" % k))
+    out = _Profile()
+    for k, allowed in _GP_ENUMS.items():
+        v = gp.get(k)
+        v = str(v).strip().lower() if v is not None else None
+        if k == "verify" and v in _LEGACY_VERIFY:
+            problems.append(("warning", "gate_profile.verify: %r is retired, read as human "
+                             "(migrate: dae_resolve.py --migrate-verify features/*/)" % v))
+            v = "human"
+        if v is not None and v not in allowed:
+            problems.append(("error", "gate_profile.%s: %r not in %s" % (k, v, sorted(allowed))))
+        out[k] = v if v in allowed else _GP_SAFE[k]
+    size = str(fm.get("size", "")).strip().upper()
+    out["size"] = size if size in _SIZES else None
+    return out, problems
+
+
+def gate_profile(feature_dir):
+    """{size, front, verify, lane, warnings} for a feature dir. THE reader of gate_profile and
+    lane: an unreadable feature.md is lane full, verify human."""
+    prof, problems = gate_profile_check(feature_frontmatter(feature_dir)[0])
+    prof["warnings"] = [m for s, m in problems if s == "warning"]
+    return prof
+
+
+_LEGACY_VERIFY_RE = re.compile(r"\bverify:\s*[\"']?(?:%s)[\"']?" % "|".join(sorted(_LEGACY_VERIFY)))
+
+
+def migrate_verify(feature_dir):
+    """Rewrite a retired verify value to human in feature.md's frontmatter only (never body
+    prose). True if the file changed. Uses the gate_profile parser to decide, so only a
+    value the reader warns about is touched."""
+    if not gate_profile(feature_dir)["warnings"]:
+        return False
+    path = os.path.join(feature_dir, "feature.md")
+    with open(path, encoding="utf-8", newline="") as fh:
+        lines = fh.read().splitlines(keepends=True)
+    end = next((i for i in range(1, len(lines)) if lines[i].strip() == "---"), 0)
+    new = [lines[0]] + [_LEGACY_VERIFY_RE.sub("verify: human", l) for l in lines[1:end]] + lines[end:]
+    if new == lines:
+        return False
+    with open(path, "w", encoding="utf-8", newline="") as fh:
+        fh.write("".join(new))
+    return True
 
 
 # --------------------------------------------------------------------------
@@ -744,13 +876,19 @@ def main(argv):
     args = [a for a in argv[1:]]
     if args[:1] == ["--autonomy"] and len(args) == 2:
         return _autonomy_cli(args[1])
+    if args[:1] == ["--migrate-verify"] and len(args) > 1:
+        for d in args[1:]:
+            if migrate_verify(d):
+                print("migrated " + d)
+        return 0
     validate_only = False
     if "--validate-only" in args:
         validate_only = True
         args.remove("--validate-only")
     if len(args) > 1:
         sys.stderr.write("usage: dae_resolve.py [--validate-only] [START_DIR]\n"
-                         "       dae_resolve.py --autonomy <feature_dir | fix.md>\n")
+                         "       dae_resolve.py --autonomy <feature_dir | fix.md>\n"
+                         "       dae_resolve.py --migrate-verify <feature_dir>...\n")
         return 3
     start_dir = args[0] if args else os.getcwd()
 

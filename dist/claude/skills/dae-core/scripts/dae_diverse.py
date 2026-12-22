@@ -6,7 +6,7 @@ should the CP2/CP4 advocate and a second CP7 verifier run on the `diverse`
 model class (references/model-classes.md)?
 
   yes  size L/XL, or `charter_flagged: true`
-  no   size XS/S or `lane: express` — always, flagged or not (cost rule)
+  no   size XS/S or the express lane — always, flagged or not (cost rule)
   no   everything else (M, no size)
 
 Usage:
@@ -18,7 +18,7 @@ Output: JSON {diverse, reason}. Exit 0 (advisory), 2 if no feature.md.
 import json
 import sys
 
-from dae_delegable import load_frontmatter
+import dae_resolve
 
 
 def charter_flagged(fm):
@@ -28,9 +28,9 @@ def charter_flagged(fm):
 
 def evaluate(fm):
     """Pure gate. fm: feature.md frontmatter dict → (bool, reason)."""
-    size = str(fm.get("size", "")).upper()
-    gp = fm.get("gate_profile") if isinstance(fm.get("gate_profile"), dict) else {}
-    if str(gp.get("lane", fm.get("lane", ""))).lower() == "express":
+    gp = dae_resolve.gate_profile_check(fm)[0]
+    size = gp.size or ""
+    if gp.lane == "express":
         return False, "express lane — never diverse"
     if size in ("XS", "S"):
         return False, "size %s — never diverse" % size
@@ -45,9 +45,12 @@ def main(argv):
     if not argv:
         sys.stderr.write("usage: dae_diverse.py <feature-dir>\n")
         return 2
-    fm = load_frontmatter(argv[0])
-    if fm is None:
+    if not dae_resolve.feature_exists(argv[0]):
         sys.stderr.write("no feature.md in %s\n" % argv[0])
+        return 2
+    fm, err = dae_resolve.feature_frontmatter(argv[0])
+    if err:
+        sys.stderr.write(err + "\n")
         return 2
     diverse, reason = evaluate(fm)
     print(json.dumps({"diverse": diverse, "reason": reason}))

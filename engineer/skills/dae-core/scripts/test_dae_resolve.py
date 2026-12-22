@@ -834,5 +834,171 @@ class TestNoRawAutonomy(unittest.TestCase):
         self.assertEqual(bad, [], "call dae_resolve.effective_autonomy / --autonomy instead")
 
 
+class TestGatePolicy(unittest.TestCase):
+    """gate_profile is read in one place; every script goes through dr.gate_profile."""
+
+    def gp(self, front_matter):
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "feature.md"), "w", encoding="utf-8") as fh:
+                fh.write("---\n%s\n---\n" % front_matter)
+            return dr.gate_profile(d)
+
+    def test_block_and_flow_forms_agree(self):
+        want = {"size": "XS", "front": "auto", "verify": "human", "lane": "express", "warnings": []}
+        self.assertEqual(self.gp("size: XS\ngate_profile:\n  front: auto\n  verify: human\n  lane: express"), want)
+        self.assertEqual(self.gp("size: XS\ngate_profile: {front: auto, verify: human, lane: express}"), want)
+
+    def test_lane_text_inside_another_value_is_not_the_lane(self):
+        self.assertEqual(self.gp("gate_profile: {lane: full, note: lane: express}")["lane"], "full")
+        self.assertEqual(self.gp("gate_profile: {note: lane: express}")["lane"], "full")
+
+    def test_top_level_lane_is_ignored(self):
+        self.assertEqual(self.gp("lane: express")["lane"], "full")
+
+    def test_fails_closed(self):
+        for fm in ("", "gate_profile: [oops", "gate_profile: {lane: expres, verify: yes}", "gate_profile: auto"):
+            got = self.gp(fm)
+            self.assertEqual((got["lane"], got["verify"]), ("full", "human"), fm)
+        with tempfile.TemporaryDirectory() as d:  # no feature.md at all
+            self.assertEqual(dr.gate_profile(d)["lane"], "full")
+
+    def test_non_utf8_feature_md_fails_closed(self):
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "feature.md"), "wb") as fh:
+                fh.write(b"\xff\xfe\x00")
+            got = dr.gate_profile(d)
+            self.assertEqual((got.lane, got.verify), ("full", "human"))
+
+    def test_gate_profile_returns_the_legacy_warning(self):
+        got = self.gp("gate_profile: {front: auto, verify: heavy}")
+        self.assertEqual(got.verify, "human")
+        self.assertEqual(len(got.warnings), 1)
+
+    def test_migrate_verify_touches_frontmatter_only(self):
+        body = "---\ngate_profile:\n  verify: light\n---\nOld docs said verify: light here.\n"
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "feature.md")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(body)
+            self.assertTrue(dr.migrate_verify(d))
+            self.assertEqual(open(path, encoding="utf-8").read(), body.replace("verify: light\n---", "verify: human\n---"))
+            self.assertFalse(dr.migrate_verify(d))
+
+    def test_legacy_verify_warns_and_reads_human(self):
+        for old in ("light", "standard", "heavy"):
+            prof, problems = dr.gate_profile_check({"gate_profile": {"verify": old}})
+            self.assertEqual(prof["verify"], "human")
+            self.assertEqual([s for s, _ in problems], ["warning"])
+
+    def test_unknown_value_or_key_is_an_error(self):
+        _, problems = dr.gate_profile_check({"gate_profile": {"verify": "paranoid", "tier": "x"}})
+        self.assertEqual([s for s, _ in problems], ["error", "error"])
+
+
+def _offenders(root, allowed, needles):
+    """Source files under root (not tests) holding any needle, outside the allowlist."""
+    bad = []
+    for d, dirs, files in os.walk(root):
+        dirs[:] = [x for x in dirs if x not in ("node_modules", "tests", "__pycache__")]
+        for f in files:
+            if f.endswith((".py", ".ts", ".tsx")) and not f.startswith("test_") and f not in allowed:
+                text = open(os.path.join(d, f), encoding="utf-8").read()
+                if any(n in text for n in needles):
+                    bad.append(os.path.relpath(os.path.join(d, f), root))
+    return bad
+
+
+_SRC_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+
+
+class TestNoRawGateProfile(unittest.TestCase):
+    """No other source file reads the gate_profile or lane field: call dae_resolve.gate_profile."""
+    ALLOWED = {"dae_resolve.py", "dae_ontology.py"}  # reader; validation findings
+    RAW = ('"gate_profile"', "'gate_profile'", "gate_profile:", '"lane"', "'lane'")
+
+    def test_only_allowlisted_sources_name_gate_profile_or_lane(self):
+        self.assertEqual(_offenders(_SRC_ROOT, self.ALLOWED, self.RAW), [], "call dae_resolve.gate_profile instead")
+
+    def test_every_raw_read_form_is_caught(self):
+        for src in ('fm["lane"]', "fm['lane']", 'fm["gate_profile"]["lane"]', 'fm.get("lane")',
+                    'fm.get("gate_profile")', "gate_profile: {lane: express}"):
+            with tempfile.TemporaryDirectory() as d:
+                with open(os.path.join(d, "rogue.py"), "w", encoding="utf-8") as fh:
+                    fh.write("x = %s\n" % src)
+                self.assertEqual(_offenders(d, self.ALLOWED, self.RAW), ["rogue.py"], src)
+
+
+class TestNoRawFeatureMd(unittest.TestCase):
+    """feature.md frontmatter is read in one place: dae_resolve.feature_frontmatter."""
+    # reader; writers that flip status; the lead-time metric (lenient, advisory)
+    ALLOWED = {"dae_resolve.py", "dae_ship.py", "dae_reconcile.py", "dae_metrics.py"}
+    RAW = ('"feature.md"', "'feature.md'", '/feature.md"', "/feature.md'")
+
+    def test_only_allowlisted_sources_name_feature_md(self):
+        self.assertEqual(_offenders(_SRC_ROOT, self.ALLOWED, self.RAW), [], "call dae_resolve.feature_frontmatter instead")
+
+    def test_every_raw_read_form_is_caught(self):
+        for src in ('open(os.path.join(d, "feature.md"))', "open(os.path.join(d, 'feature.md'))",
+                    'Path(d, "feature.md").read_text()', '(Path(d) / "feature.md").read_text()',
+                    'open(f"{d}/feature.md")', "open(f'{d}/feature.md')"):
+            with tempfile.TemporaryDirectory() as d:
+                with open(os.path.join(d, "rogue.py"), "w", encoding="utf-8") as fh:
+                    fh.write("x = %s\n" % src)
+                self.assertEqual(_offenders(d, self.ALLOWED, self.RAW), ["rogue.py"], src)
+
+
+class TestFeatureFrontmatter(unittest.TestCase):
+    def fm(self, data):
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "feature.md"), "wb") as fh:
+                fh.write(data)
+            return dr.feature_frontmatter(d)
+
+    def test_unreadable_and_unterminated_are_errors(self):
+        for data in (b"\xff\xfe\x00", b"---\nsize: [M\n---\n", b"---\ngate_profile: {a: b\n---\n"):
+            fm, err = self.fm(data)
+            self.assertEqual(fm, {})
+            self.assertTrue(err.startswith("feature.md unreadable"), data)
+
+    def test_trailing_comment_after_a_flow_value_is_ignored(self):
+        lines = {
+            "child_features: []                    # Stripe SCA/3DS pulled in-scope \u2026": ("child_features", []),
+            "child_features: [010-booking-grpc-server]   # spun out per ADR-001 \u2026": ("child_features", ["010-booking-grpc-server"]),
+            "gate_profile: { front: bundled, verify: standard }   # size M default (was S: auto/heavy)":
+                ("gate_profile", {"front": "bundled", "verify": "standard"}),
+            "gate_profile: { front: auto, verify: standard, lane: full } # promoted from express \u2026":
+                ("gate_profile", {"front": "auto", "verify": "standard", "lane": "full"}),
+        }
+        for line, (key, want) in lines.items():
+            fm, err = self.fm(("---\nsize: M\n%s\n---\n" % line).encode())
+            self.assertIsNone(err, line)
+            self.assertEqual(fm[key], want, line)
+            self.assertEqual(self.fm(("---\nsize: M\n%s\n---\n" % line.split("#")[0]).encode()), (fm, None))
+        with tempfile.TemporaryDirectory() as d:
+            open(os.path.join(d, "feature.md"), "w").write(
+                "---\nsize: M\ngate_profile: { front: auto, verify: standard, lane: full } # promoted\n---\n")
+            got = dr.gate_profile(d)
+            self.assertEqual((got.verify, got.lane, got.front), ("human", "full", "auto"))
+            self.assertEqual(len(got.warnings), 1)
+
+    def test_hash_inside_quotes_is_not_a_comment(self):
+        fm, err = self.fm(b'---\ntitle: "a # b"   # real comment\ngate_profile: {lane: express}\n---\n')
+        self.assertIsNone(err)
+        self.assertEqual(fm["title"], "a # b")
+
+    def test_flow_precision(self):
+        self.assertEqual(self.fm(b"---\ntags: [a, b]\n---\n"), ({"tags": ["a", "b"]}, None))
+        self.assertEqual(self.fm(b'---\ntitle: "[WIP] foo"\n---\n'), ({"title": "[WIP] foo"}, None))
+        self.assertEqual(self.fm(b"---\ntitle: '{x'\n---\n")[1], None)
+        self.assertIn("unreadable", self.fm(b"---\ntitle: [WIP] foo\n---\n")[1])  # invalid YAML
+
+    def test_readable_and_missing(self):
+        self.assertEqual(self.fm(b"---\nsize: M\ngate_profile: {lane: full}\n---\n"),
+                         ({"size": "M", "gate_profile": {"lane": "full"}}, None))
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(dr.feature_frontmatter(d), ({}, None))
+            self.assertFalse(dr.feature_exists(d))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -28,6 +28,7 @@ import re
 import sys
 
 import dae_handoff
+import dae_resolve
 import dae_reconcile
 import dae_roadmap
 
@@ -54,7 +55,7 @@ def set_progress(text, full_lane=True):
 
 def ship(feature_dir):
     fm_path = os.path.join(feature_dir, "feature.md")
-    if not os.path.isfile(fm_path):
+    if not dae_resolve.feature_exists(feature_dir):
         raise FileNotFoundError(fm_path)
     for cp in (7, 8):
         ok, msg = dae_handoff.gate(feature_dir, through=cp)

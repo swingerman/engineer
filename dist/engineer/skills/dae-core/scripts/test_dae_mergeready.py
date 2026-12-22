@@ -8,6 +8,15 @@ from unittest import mock
 import dae_mergeready as mr
 
 
+class TestUnreadableFeature(unittest.TestCase):
+    def test_non_utf8_feature_md_is_a_failed_check_not_a_crash(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            open(os.path.join(tmp, "feature.md"), "wb").write(b"\xff\xfe\x00")
+            verdict = mr.evaluate(mr.gather(tmp))
+            self.assertFalse(verdict["ready"])
+            self.assertIn("feature.md readable", verdict["blockers"])
+
+
 class TestFinalCheckpoint(unittest.TestCase):
     def test_bar_covers_harden(self):
         self.assertEqual(mr.LAST_CP, "8")
@@ -72,29 +81,6 @@ class TestGuardrails(unittest.TestCase):
         self.assertEqual(self._blocked("", {"trust_ramp": 3}, merged=3), [])
         self.assertEqual(self._blocked("", {"trust_ramp": "3"}, merged=9), ["trust ramp passed"])
         self.assertEqual(self._blocked("", {"trust_ramp": 3}, merged=-1), ["trust ramp passed"])  # gh unavailable
-
-
-class TestFrontmatter(unittest.TestCase):
-    FM = (
-        "slug: x\n"
-        "autonomy_level: high\n"
-        "branch: feat/x\n"
-        "gate_profile:\n"
-        "  front: bundled\n"
-        "  verify: auto\n"
-    )
-
-    def test_field_scalar(self):
-        self.assertEqual(mr._field(self.FM, "autonomy_level"), "high")
-        self.assertEqual(mr._field(self.FM, "branch"), "feat/x")
-
-    def test_field_nested_verify(self):
-        # `verify:` only occurs inside gate_profile, so a plain field lookup works
-        self.assertEqual(mr._field(self.FM, "verify"), "auto")
-        self.assertEqual(mr._field(self.FM, "front"), "bundled")
-
-    def test_field_missing(self):
-        self.assertIsNone(mr._field(self.FM, "validation_method"))
 
 
 if __name__ == "__main__":

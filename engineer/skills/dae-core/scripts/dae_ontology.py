@@ -103,18 +103,10 @@ def _read(path):
 
 
 def load_feature(feature_dir):
-    """Frontmatter dict for a feature, {} if unparseable, None if no feature.md."""
-    text = _read(os.path.join(feature_dir, "feature.md"))
-    if text is None:
+    """Frontmatter dict for a feature, {} if unreadable, None if no feature.md."""
+    if not dae_resolve.feature_exists(feature_dir):
         return None
-    block = dae_resolve.extract_frontmatter(text)
-    if block is None:
-        return {}
-    try:
-        data = dae_resolve.read_manifest(block)
-    except Exception:
-        return {}
-    return data if isinstance(data, dict) else {}
+    return dae_resolve.feature_frontmatter(feature_dir)[0]
 
 
 def ac_ids(feature_dir):
@@ -149,6 +141,9 @@ def check_feature(feature_dir):
     fm = load_feature(feature_dir)
     if fm is None:
         return [finding("error", "existence", name, "no feature.md")]
+    err = dae_resolve.feature_frontmatter(feature_dir)[1]
+    if err:
+        return [finding("error", "existence", name, err)]
 
     # enumeration — status, assignee, autonomy_level
     status = fm.get("status")
@@ -167,6 +162,10 @@ def check_feature(feature_dir):
             "error", "enumeration", name,
             "autonomy_level: %r not in %s"
             % (level, sorted(dae_resolve.AUTONOMY_LEVELS))))
+
+    # enumeration — gate_profile fields (retired verify values only warn)
+    for sev, msg in dae_resolve.gate_profile_check(fm)[1]:
+        out.append(finding(sev, "enumeration", name, msg))
 
     # functional — a non-parked feature has exactly one autonomy_level
     if status and status != "parked" and not level:
