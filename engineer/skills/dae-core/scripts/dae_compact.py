@@ -37,7 +37,8 @@ KEPT = ("feature.md", "acs.md", "spec.md", "plan.md", "progress.md", "history.ym
         "pipeline", "formal", "tla")
 # THE list of handoff body headings that carry rationale worth keeping
 KEEP_HEADINGS = re.compile(
-    r"\b(findings?|decisions?|human action needed|recommended next( steps?)?|residuals?|risks?|gaps?|why)\b",
+    r"\b(findings?|decisions?|human action needed|recommended next( steps?)?|residuals?|risks?|gaps?|why"
+    r"|open questions?|not checked|not done|graph did not expect|not expected by the graph)\b",
     re.IGNORECASE)
 
 
