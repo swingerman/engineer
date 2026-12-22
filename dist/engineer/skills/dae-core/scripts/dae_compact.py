@@ -38,28 +38,31 @@ KEPT = ("feature.md", "acs.md", "spec.md", "plan.md", "progress.md", "history.ym
 # THE list of handoff body headings that are procedural narration. Everything else is kept.
 DROP_HEADINGS = re.compile(
     r"(what i (did|ran)|artifacts( produced)?|tracker update|steps taken|commands( run)?"
-    r"|process|session log|timeline)\s*(\(.*\))?\s*:?[\s#]*", re.IGNORECASE)
+    r"|process|session log|timeline)\s*(\([^)]*\))?\s*", re.IGNORECASE)
 
 
 def kept_body(body):
     """The handoff body minus its DROP_HEADINGS sections; every other line byte for byte.
     A section ends at the next heading of any level, so a subsection under narration is judged
     by its own heading: rationale is never dropped for a heading nobody listed.
+    A fence that never closes makes the headings unreadable: the whole body is kept.
     ponytail: ATX (#) headings only; a setext heading under narration goes with it."""
     out, drop, fence = [], False, None
     for line in body.splitlines(keepends=True):
-        mark = re.match(r"\s*(```+|~~~+)", line)
-        if mark:
-            if fence is None:
+        mark = re.match(r"\s*(```+|~~~+)(.*)", line)
+        if mark and fence is None:
+            if mark.group(1)[0] == "`" and "`" in mark.group(2):
+                mark = None  # inline ```code```, not a fence
+            else:
                 fence = mark.group(1)
-            elif mark.group(1).startswith(fence):
-                fence = None
+        elif mark and mark.group(1).startswith(fence) and not mark.group(2).strip():
+            fence = None
         head = None if fence or mark else re.match(r" {0,3}#{1,6}\s+(.*)", line)
         if head:
             drop = bool(DROP_HEADINGS.fullmatch(head.group(1).strip()))
         if not drop:
             out.append(line)
-    return "".join(out)
+    return body if fence else "".join(out)
 
 
 def pending(target):

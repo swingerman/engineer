@@ -212,6 +212,18 @@ class RoundTrip(unittest.TestCase):
         rows = {r["file"]: r["body"] for r in dae_resolve.read_history(self.d)[0]["handoffs"]}
         self.assertEqual(rows["a.md"], head + defects + nested + lookalike)
 
+    def test_fences_never_swallow_rationale(self):
+        kept = "## Findings\nx\n"
+        unclosed = "## What I did\n```\nran it\n" + kept
+        self.assertEqual(dae_compact.kept_body(unclosed), unclosed)
+        for code in ("```npm test``` passed\n", "```\n```sh\n```\n", "~~~ `a`\n~~~\n"):
+            self.assertEqual(dae_compact.kept_body("## What I did\n" + code + kept), kept, code)
+
+    def test_only_one_trailing_parenthetical_marks_narration(self):
+        body = "## Process (old) and risks (2)\nx\n"
+        self.assertEqual(dae_compact.kept_body(body), body)
+        self.assertEqual(dae_compact.kept_body("## Process (old)\nx\n"), "")
+
     def test_refuses_in_flight(self):
         fm = os.path.join(self.d, "feature.md")
         with open(fm, encoding="utf-8") as f:
@@ -234,8 +246,8 @@ class RoundTrip(unittest.TestCase):
         dae_compact.compact(self.d)
         self.assertEqual(gate(), 4)
         write(os.path.join(self.d, "history.yml"), "{")
-        with self.assertRaises(ValueError):
-            gate()
+        self.assertEqual(gate(), 6)
+        self.assertFalse(os.path.exists(ledger))
 
     def test_ship_compacts(self):
         out = dae_ship.ship(self.d)
