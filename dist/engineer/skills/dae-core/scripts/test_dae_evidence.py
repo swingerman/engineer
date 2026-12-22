@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import unittest
 from unittest import mock
@@ -302,6 +303,29 @@ class EvidenceTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "symlink", msg=rel):
                 dae_compact.compact(fdir)
             self.assertFalse(os.path.exists(os.path.join(fdir, "history.yml")), rel)
+
+
+    def test_legacy_unuploaded_large_file_keeps_its_content(self):
+        fdir, _ = self._cited("    - features/001-a/evidence/run.txt\n")
+        with open(os.path.join(fdir, "feature.md"), "w") as f:
+            f.write("---\nslug: 001-a\ncreated: 2026-01-01\nstatus: done\n---\n")
+        dae_compact.compact(fdir)
+        files = dae_resolve.read_history(fdir)[0]["files"]
+        self.assertEqual(files["features/001-a/evidence/big.log"], "x" * 300 * 1024)
+
+    def test_cited_large_dotfile_can_be_cleared(self):
+        fdir, _ = self._cited("    - features/001-a/evidence/.trace.log\n")
+        dot = os.path.join(fdir, "evidence", ".trace.log")
+        with open(dot, "w") as f:
+            f.write("t" * 300 * 1024)
+        self._done(fdir)
+        self.assertIn("name without a leading dot", dh.gate(fdir, 7)[1])
+        shutil.copy(dot, os.path.join(fdir, "evidence", "trace.log"))
+        with mock.patch.object(de, "_gh", FakeGh()):
+            block = de.upload(fdir)
+        self._write(fdir, block + "\n")  # replaces the block that cited the dotfile
+        self.assertTrue(dh.gate(fdir, 7)[0], dh.gate(fdir, 7)[1])
+        dae_compact.compact(fdir)
 
 
 if __name__ == "__main__":

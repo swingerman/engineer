@@ -9,8 +9,8 @@ Refuses unless the feature is `status: done` (fix: `closed`): in-flight work nee
 its sidecars. Also refuses, before deleting anything, when PR media was never
 uploaded (compaction_gap: everything in dae_evidence.media_to_publish passes
 dae_evidence.entry_gap): that would destroy the only copy. dae_ship.py sets done
-first, then calls this. Any other non-media file over evidence.max_inline_kb keeps
-its content in history.yml (`files`), so it never blocks.
+first, then calls this. A non-media file over evidence.max_inline_kb that was not
+uploaded keeps its content in history.yml (`files`).
 
 Each handoff's body is kept verbatim minus its procedural narration (DROP_HEADINGS:
 "What I did" and the like). A heading that is not listed is kept.
@@ -151,7 +151,6 @@ def compact(target):
     hdir = os.path.join(target, "handoffs")
     evidence = {e.get("path") or e.get("url"): e for e in old.get("evidence") or []}
     manifest = dae_evidence._manifest(base)[1]
-    published = set() if fix else set(dae_evidence.media_to_publish(target, manifest))
     folded = (os.path.join(base, "run-graph.yml"), dae_mutbudget.ledger_path(target))
     files = dict(old.get("files") or {})
     for path in (f for d in doomed for f in dae_evidence.files_under(d)):
@@ -159,7 +158,7 @@ def compact(target):
             continue
         row = _evidence_row(path, root)
         evidence[row["path"]] = row
-        if (path not in published and path not in folded
+        if (row["sha256"] not in uploaded and path not in folded
                 and not dae_evidence.is_media(path) and dae_evidence.is_pr_media(path, manifest)):
             files[row["path"]] = _content(path)
     for r in [] if fix else dae_resolve.handoff_rows(target):

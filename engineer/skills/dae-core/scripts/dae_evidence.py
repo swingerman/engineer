@@ -246,9 +246,9 @@ def entry_gap(ctx, entry, comment=None):
         return _tracked_gap(ctx, sha)
     if not ctx["legacy"]:
         folder = os.path.abspath(ctx["dir"])
-        return ("real_run evidence %s is PR media: run `python3 %s upload %s` and add the "
-                "real_run block it prints to a handoff (a file it does not list: copy it into "
-                "%s/evidence/ first)" % (entry, shlex.quote(os.path.abspath(__file__)),
+        return ("real_run evidence %s is PR media: run `python3 %s upload %s` and replace the "
+                "handoff's real_run block with the one it prints (a file it does not list: first copy it "
+                "into %s/evidence/ under a name without a leading dot)" % (entry, shlex.quote(os.path.abspath(__file__)),
                                          shlex.quote(folder), folder))
     return None
 
