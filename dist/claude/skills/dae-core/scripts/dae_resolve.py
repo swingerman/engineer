@@ -451,9 +451,12 @@ def feature_frontmatter(feature_dir):
 def feature_is_legacy(feature_dir, cutoff):
     """True only when feature.md has readable frontmatter that either has no `created` key
     (feature-init has written it since 0.35) or dates before `cutoff`. Unreadable, missing or
-    empty frontmatter and a blank or malformed `created:` are NOT legacy: the full rules apply."""
+    empty frontmatter and a blank or malformed `created:` are NOT legacy: the full rules apply.
+    The key is case-sensitive: `Created:` or `"created":` is a malformed key, not an absent one."""
     fm, err = feature_frontmatter(feature_dir)
-    return not err and bool(fm) and ("created" not in fm or before_cutoff(fm["created"], cutoff))
+    if err or not fm or any(k != "created" and k.strip("\"' ").lower() == "created" for k in fm):
+        return False
+    return "created" not in fm or before_cutoff(fm["created"], cutoff)
 
 
 class _Profile(dict):

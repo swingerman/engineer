@@ -992,6 +992,10 @@ class TestFeatureFrontmatter(unittest.TestCase):
         self.assertEqual(self.fm(b"---\ntitle: '{x'\n---\n")[1], None)
         self.assertIn("unreadable", self.fm(b"---\ntitle: [WIP] foo\n---\n")[1])  # invalid YAML
 
+    def test_unterminated_fence_is_an_error(self):
+        for data in (b"---\ncreated: 2026-12-22\n", b"\xef\xbb\xbf---\nsize: M\n"):
+            self.assertIn("unterminated frontmatter", self.fm(data)[1] or "", data)
+
     def test_readable_and_missing(self):
         self.assertEqual(self.fm(b"---\nsize: M\ngate_profile: {lane: full}\n---\n"),
                          ({"size": "M", "gate_profile": {"lane": "full"}}, None))

@@ -103,7 +103,9 @@ data on screen. A file that must not leave the machine does not go in `evidence/
 re-run. PR media cited by path fails CP7 and blocks compaction, unless the
 feature predates this rule or the same file was already on origin's default
 branch (with no origin ref, nothing counts as already there). Compaction applies
-this to every media file it deletes. Uploaded media that is also tracked in git
+this to every media file it deletes. `upload` also takes the media that compaction
+would delete from `handoffs/` or `*.visual-check.*`, so it can always clear the
+block. Other oversized files keep their content in `history.yml`. Uploaded media that is also tracked in git
 is rejected: `git rm --cached` it.
 
 ## Handoff block (CP7 / fix verify)

@@ -17,7 +17,9 @@ it needs a url and sha256. Uploaded media must not also be in the git index.
           there, so an oversized text file becomes an asset of the
           `dae-evidence` prerelease, linked from the same comment, and its path is
           gitignored. Deletes nothing, so a re-run lists every file again.
-          Dotfiles are skipped. Prints the handoff's `real_run` block.
+          Also takes the media that compaction would delete from elsewhere in
+          the dir (media_to_publish). Dotfiles that are not media are skipped.
+          Prints the handoff's `real_run` block.
 
 Usage:
   dae_evidence.py ignore [dir]
@@ -28,16 +30,20 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
 
+import dae_mutbudget
 import dae_resolve
 
 MEDIA_EXTS = ("png", "jpg", "jpeg", "gif", "webp", "mp4", "webm", "mov")
 DEFAULT_MAX_KB = 200
 RELEASE = "dae-evidence"
+SIDECAR_DIRS = ("handoffs", "evidence")
+SIDECAR_FILES = ("run-graph.yml", "session-log.md", "mutation-budget.json")
 MEDIA_CUTOFF = "2026-12-22"
 _HOST = r"https://(?:github\.com|[\w-]+\.ghe\.com)/"
 _REPO = r"([\w.-]+/[\w.-]+)"
@@ -69,6 +75,35 @@ def _limit(manifest):
     block = manifest.get("evidence")
     kb = block.get("max_inline_kb") if isinstance(block, dict) else None
     return (kb if type(kb) is int and kb > 0 else DEFAULT_MAX_KB) * 1024
+
+
+def pending(target):
+    """Sidecar paths compaction would delete. Empty = compacted."""
+    if os.path.isfile(target):
+        ledger = dae_mutbudget.ledger_path(target)
+        return [ledger] if os.path.isfile(ledger) else []
+    return [os.path.join(target, n) for n in sorted(os.listdir(target))
+            if n in SIDECAR_DIRS or n in SIDECAR_FILES or ".visual-check" in n]
+
+
+def files_under(path):
+    if not os.path.isdir(path):
+        return [path]
+    return [os.path.join(r, f) for r, _, fs in os.walk(path) for f in fs]
+
+
+def media_to_publish(target, manifest):
+    """THE set that upload publishes and compaction refuses to delete unpublished: media
+    anywhere compaction deletes, plus oversized files (not dotfiles) under evidence/."""
+    evidence = os.path.join(target, "evidence") + os.sep
+    for doomed in pending(target):
+        for path in sorted(files_under(doomed)):
+            if os.path.islink(path) or not os.path.getsize(path):
+                continue  # deleting a link or an empty file loses nothing
+            dot = any(p.startswith(".") for p in os.path.relpath(path, target).split(os.sep))
+            if is_media(path) or (path.startswith(evidence) and not dot
+                                  and is_pr_media(path, manifest)):
+                yield path
 
 
 def entries(real_run):
@@ -111,8 +146,10 @@ def _uploaded_gap(root, entry, comment):
 
 def _at_merge_base(root, path, sha):
     """True if these exact bytes were already at `path` at the merge-base with origin's default
-    branch. Local branches never count: on local master the merge-base is HEAD itself."""
-    for ref in ("origin/HEAD", "origin/master", "origin/main"):
+    branch. Local branches never count: on local master the merge-base is HEAD itself. The
+    refs are spelled in full, so a local branch named origin/master cannot stand in."""
+    for ref in ("refs/remotes/origin/HEAD", "refs/remotes/origin/master",
+                "refs/remotes/origin/main"):
         base = _git(root, "merge-base", "HEAD", ref)
         if base:
             blob = _git(root, "show", "%s:./%s" % (base.decode().strip(), path))
@@ -120,27 +157,46 @@ def _at_merge_base(root, path, sha):
     return False
 
 
-def _tracked_gap(ctx, sha, size):
-    """None unless these bytes are in the git index, under any path.
-    ponytail: compares raw blobs, so media behind an LFS or clean filter is not seen."""
-    root = ctx["root"]
-    if ctx["index"] is None:  # {size: blob ids}, read once
-        listed = _git(root, "ls-files", "-s", "-z", "--", ":/")
-        ids = b"".join(r.split()[1] + b"\n" for r in (listed or b"").split(b"\0") if r)
-        sizes = _git(root, "cat-file", "--batch-check", stdin=ids)
-        if listed is None or sizes is None:
-            return "cannot read the git index to check uploaded evidence"
-        ctx["index"] = {}
-        for line in sizes.split(b"\n"):
-            part = line.split()
-            if len(part) == 3 and part[1] == b"blob":  # not a submodule or a missing object
-                ctx["index"].setdefault(int(part[2]), set()).add(part[0].decode())
-    for blob in ctx["index"].get(size, ()):
-        data = _git(root, "cat-file", "blob", blob)
-        if data is None or hashlib.sha256(data).hexdigest() == sha:
-            return ("real_run evidence with sha256 %s is uploaded but also tracked in git: "
-                    "git rm --cached it, git keeps only hashes" % sha)
-    return None
+def _index_hashes(root):
+    """{sha256: [paths]} of every blob in the git index, or None if it cannot be read.
+    ponytail: holds all tracked blobs in memory; stream cat-file if a repo outgrows that."""
+    listed = _git(root, "ls-files", "-s", "-z", "--", ":/")
+    if listed is None:
+        return None
+    paths = {}  # blob id -> paths; submodules (mode 160000) have no blob
+    for record in filter(None, listed.split(b"\0")):
+        meta, path = record.split(b"\t", 1)
+        mode, blob = meta.split()[:2]
+        if mode != b"160000":
+            paths.setdefault(blob, []).append(os.fsdecode(path))
+    out = _git(root, "cat-file", "--batch", stdin=b"".join(b + b"\n" for b in paths))
+    if out is None:
+        return None
+    hashes, at = {}, 0
+    for blob, names in paths.items():  # "<id> blob <size>\n<data>\n", in request order
+        end = out.index(b"\n", at)
+        head = out[at:end].split()
+        if len(head) != 3:
+            return None
+        at = end + 1 + int(head[2])
+        hashes.setdefault(hashlib.sha256(out[end + 1:at]).hexdigest(), []).extend(names)
+        at += 1
+    return hashes
+
+
+def _tracked_gap(ctx, sha):
+    """None unless these bytes are in the git index, under any path. Only the content is
+    compared: nothing an entry declares about itself narrows the search.
+    ponytail: raw blobs, so media behind an LFS or clean filter is not seen."""
+    if ctx["index"] is None:
+        ctx["index"] = _index_hashes(ctx["root"])
+    if ctx["index"] is None:
+        return "cannot read the git index to check uploaded evidence"
+    if sha not in ctx["index"]:
+        return None
+    return ("real_run evidence is uploaded but also tracked in git, and git keeps only hashes: "
+            "run `git -C %s rm --cached -- %s`" % (
+                shlex.quote(ctx["root"]), " ".join(map(shlex.quote, ctx["index"][sha]))))
 
 
 def context(feature_dir, real_runs):
@@ -152,7 +208,7 @@ def context(feature_dir, real_runs):
         for e in entries(rr):
             if isinstance(e, dict) and not _uploaded_gap(root, e, rr.get("pr_comment")):
                 uploaded[e["sha256"]] = e["url"]
-    return {"root": root, "manifest": manifest, "rows": rows, "uploaded": uploaded,
+    return {"root": root, "dir": feature_dir, "manifest": manifest, "rows": rows, "uploaded": uploaded,
             "index": None, "legacy": dae_resolve.feature_is_legacy(feature_dir, MEDIA_CUTOFF)}
 
 
@@ -161,7 +217,7 @@ def entry_gap(ctx, entry, comment=None):
     root = ctx["root"]
     if isinstance(entry, dict):
         return (_uploaded_gap(root, entry, comment)
-                or _tracked_gap(ctx, entry["sha256"], entry["bytes"]))
+                or _tracked_gap(ctx, entry["sha256"]))
     full = os.path.join(root, entry)
     if os.path.exists(full):
         if not os.path.isfile(full) or os.path.getsize(full) == 0:
@@ -172,17 +228,19 @@ def entry_gap(ctx, entry, comment=None):
                     or r.get("url") == entry), None)
         if not row or not row.get("bytes"):
             return "real_run evidence %s is missing or empty" % entry
-        if row.get("url"):
-            return None
-        sha, media = row.get("sha256"), is_media(entry) or row["bytes"] > _limit(ctx["manifest"])
+        sha = row.get("sha256")
+        media = bool(row.get("url")) or is_media(entry) or row["bytes"] > _limit(ctx["manifest"])
     # ponytail: existence only; a captured-after-CP5 check would need git history
     if not media or _at_merge_base(root, entry, sha):
         return None
     if sha in ctx["uploaded"]:
-        return _tracked_gap(ctx, sha, os.path.getsize(full) if os.path.isfile(full) else row["bytes"])
+        return _tracked_gap(ctx, sha)
     if not ctx["legacy"]:
-        return ("real_run evidence %s is PR media: run dae_evidence.py upload and cite "
-                "its url + sha256" % entry)
+        folder = os.path.abspath(ctx["dir"])
+        return ("real_run evidence %s is PR media: run `python3 %s upload %s` and add the "
+                "real_run block it prints to a handoff (a file it does not list: copy it into "
+                "%s/evidence/ first)" % (entry, shlex.quote(os.path.abspath(__file__)),
+                                         shlex.quote(folder), folder))
     return None
 
 
@@ -233,12 +291,13 @@ def _release_assets(root, items):
 
 
 def upload(target):
-    """Put target/evidence's PR media in the PR; return the real_run block."""
+    """Put target's PR media (media_to_publish) in the PR; return the real_run block."""
     root, manifest = _manifest(target)
     evidence_dir = os.path.join(target, "evidence")
     inline, items = [], []
     if os.path.islink(evidence_dir):  # a link would publish whatever it points at
         raise ValueError("%s is a symlink: not uploading" % evidence_dir)
+    media_paths = list(media_to_publish(target, manifest))
     for base, _, names in sorted(os.walk(evidence_dir)):
         for name in sorted(names):
             path = os.path.join(base, name)
@@ -249,19 +308,21 @@ def upload(target):
                 raise ValueError("%s is a symlink: not uploading" % path)
             if os.path.getsize(path) == 0:
                 raise ValueError("%s is empty: the run failed, capture it again" % path)
-            if not is_pr_media(path, manifest):
+            if path not in media_paths:
                 inline.append(os.path.relpath(os.path.realpath(path), os.path.realpath(root)))
-                continue
-            with open(path, "rb") as f:
-                data = f.read()
-            items.append({"file": os.path.abspath(path), "name": os.path.relpath(path, evidence_dir),
-                          "sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data)})
+    for path in media_paths:
+        with open(path, "rb") as f:
+            data = f.read()
+        name = os.path.relpath(path, evidence_dir)
+        items.append({"file": os.path.abspath(path),
+                      "name": os.path.relpath(path, target) if name.startswith("..") else name,
+                      "sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data)})
     if not inline and not items:
         raise ValueError("no evidence files under %s" % evidence_dir)
-    # oversized text has no pattern to match, so its own path is ignored
+    # oversized text and media outside evidence/ match no pattern, so their paths are ignored
     ignore(root, ["/" + re.sub(r"([\\\[\]*?])", r"\\\1", os.path.relpath(
         os.path.realpath(it["file"]), os.path.realpath(root))) for it in items
-        if not is_media(it["file"])])
+        if not is_media(it["file"]) or not it["file"].startswith(os.path.abspath(evidence_dir) + os.sep)])
     comment = None
     if items:
         _gh(root, "pr", "view", "--json", "number")  # fail before any upload if there is no PR
