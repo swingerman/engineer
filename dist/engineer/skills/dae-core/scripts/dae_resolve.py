@@ -369,11 +369,13 @@ def read_history(target):
 def handoff_rows(feature_dir):
     """Every handoff, by name: history.yml rows overlaid with the handoffs/*.md still on disk.
 
-    Row: {file, mtime, raw, data, error, lossy, gauntlet_cleared}. `raw` is the frontmatter
+    Row: {file, mtime, raw, body, data, error, lossy, gauntlet_cleared}. `body` is the markdown
+    after the frontmatter (in history, only the sections dae_compact kept). `raw` is the frontmatter
     block verbatim, from either source; `data`/`error` are always parsed from it here, so a
     compacted handoff reads exactly like the file did. `lossy`: the file is not valid UTF-8."""
     rows = {r["file"]: {"file": r["file"], "mtime": r.get("mtime") or 0,
                         "raw": str(r.get("frontmatter") or ""), "lossy": False,
+                        "body": str(r.get("body") or ""),
                         "gauntlet_cleared": bool(r.get("gauntlet_cleared"))}
             for r in read_history(feature_dir)[0].get("handoffs") or []}
     hdir = os.path.join(feature_dir, "handoffs")
@@ -384,8 +386,12 @@ def handoff_rows(feature_dir):
         with open(path, "rb") as fh:
             blob = fh.read()
         text = blob.decode("utf-8", errors="replace")
+        block = extract_frontmatter(text)
+        lines = text.splitlines(keepends=True)
+        if block is not None:  # past the closing fence
+            lines = lines[next(i for i in range(1, len(lines)) if lines[i].strip() == "---") + 1:]
         rows[name] = {"file": name, "mtime": os.path.getmtime(path),
-                      "raw": extract_frontmatter(text) or "",
+                      "raw": block or "", "body": "".join(lines),
                       "lossy": text.encode("utf-8") != blob,
                       "gauntlet_cleared": "stopped_by: clear" in text}
     for name, row in rows.items():

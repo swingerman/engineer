@@ -8,6 +8,9 @@ pipeline/, formal/, tla/ (executable, re-runnable) and every other file stay.
 Refuses unless the feature is `status: done` (fix: `closed`): in-flight work needs
 its sidecars. dae_ship.py sets done first, then calls this.
 
+Of each handoff's body, the sections under a KEEP_HEADINGS heading are kept verbatim
+(findings and decisions); narration is dropped. No such heading = the whole body is kept.
+
 history.yml is JSON, which is valid YAML: no emitter, and it reads back exactly.
 Readers go through dae_resolve (read_history, handoff_rows, read_ledger).
 Idempotent: nothing left to fold = nothing written. Handoffs added after a
@@ -21,6 +24,7 @@ import datetime
 import hashlib
 import json
 import os
+import re
 import shutil
 import sys
 
@@ -31,6 +35,34 @@ SIDECAR_DIRS = ("handoffs", "evidence")
 SIDECAR_FILES = ("run-graph.yml", "session-log.md", "mutation-budget.json")
 KEPT = ("feature.md", "acs.md", "spec.md", "plan.md", "progress.md", "history.yml",
         "pipeline", "formal", "tla")
+# THE list of handoff body headings that carry rationale worth keeping
+KEEP_HEADINGS = re.compile(
+    r"\b(findings?|decisions?|human action needed|recommended next( steps?)?|residuals?|risks?|gaps?|why)\b",
+    re.IGNORECASE)
+
+
+def kept_body(body):
+    """The KEEP_HEADINGS sections of a handoff body, byte for byte, each with its subsections.
+    No match = the whole body: never drop rationale we cannot classify.
+    ponytail: ATX (#) headings only; a setext heading is not seen."""
+    out, keep, fence = [], 0, None  # keep: level of the open kept section, 0 = none
+    for line in body.splitlines(keepends=True):
+        mark = re.match(r"\s*(```+|~~~+)", line)
+        if mark:
+            if fence is None:
+                fence = mark.group(1)
+            elif mark.group(1).startswith(fence):
+                fence = None
+        head = None if fence or mark else re.match(r" {0,3}(#{1,6})\s+(.*)", line)
+        if head:
+            level = len(head.group(1))
+            if keep and level <= keep:
+                keep = 0
+            if not keep and KEEP_HEADINGS.search(head.group(2)):
+                keep = level
+        if keep:
+            out.append(line)
+    return "".join(out) or body
 
 
 def pending(target):
@@ -70,7 +102,8 @@ def _handoff_row(row):
             "ended": data.get("ended") or datetime.datetime.fromtimestamp(
                 mtime, datetime.timezone.utc).isoformat(timespec="seconds"),
             "gauntlet_cleared": row["gauntlet_cleared"],
-            "frontmatter": row["raw"]}  # verbatim; the columns above are for people
+            "frontmatter": row["raw"],  # verbatim; the columns above are for people
+            "body": kept_body(row["body"])}
 
 
 def compact(target):
