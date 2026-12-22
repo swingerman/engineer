@@ -18,6 +18,8 @@ import json
 import os
 import sys
 
+import dae_resolve
+
 DEFAULTS = {"scope": "changed_functions", "max_mutants": 50, "max_kill_rounds": 3}
 
 
@@ -66,8 +68,7 @@ def _gate(root, target, kind, n):
         print("mutation.%s must be a positive integer" % ", mutation.".join(bad), file=sys.stderr)
         return 2
     try:
-        with open(path) as f:
-            ledger = json.load(f)
+        ledger = dae_resolve.read_ledger(path)  # disk, else the compacted history
     except FileNotFoundError:
         ledger = {}
     ok, ledger = charge(lim, ledger, kind, n)

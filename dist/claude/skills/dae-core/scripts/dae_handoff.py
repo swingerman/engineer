@@ -357,7 +357,7 @@ def harden_gap(feature_dir, rec):
 
 def _all_records(feature_dir):
     """Return [(filename, rec), ...] for all handoffs, on disk or compacted."""
-    return [(r["file"], _record(_load(r["raw"]) if r["data"] is None else r["data"]))
+    return [(r["file"], _record(_load(r["raw"])))
             for r in dae_resolve.handoff_rows(feature_dir)]
 
 

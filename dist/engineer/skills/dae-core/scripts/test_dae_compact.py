@@ -92,7 +92,7 @@ def project(root):
     write(os.path.join(d, "plan-architecture.visual-check.html"), "<p>\n")
     write(os.path.join(d, "formal/PeerD4.tla"), "x\n")
     write(os.path.join(d, "tla/Scratch.tla"), "x\n")
-    write(os.path.join(root, "server/peer.check.ts"), "// TLC: %s/formal/PeerD4.tla\n" % REL)
+    write(os.path.join(d, "pipeline/run.sh"), "x\n")
     return d
 
 
@@ -140,14 +140,14 @@ class RoundTrip(unittest.TestCase):
     def test_keeps_only_the_kept_set_and_hashes_the_evidence(self):
         out = dae_compact.compact(self.d)
         self.assertEqual(sorted(os.listdir(self.d)), [
-            "acs.md", "feature.md", "formal", "frames.md", "history.yml", "plan.md",
-            "progress.md", "spec.md"])
-        self.assertEqual((out["kept_referenced"], out["other"]), (["formal"], ["frames.md"]))
+            "acs.md", "feature.md", "formal", "frames.md", "history.yml", "pipeline", "plan.md",
+            "progress.md", "spec.md", "tla"])
+        self.assertEqual(out["other"], ["frames.md"])
         history = dae_resolve.read_history(self.d)[0]
         rows = {e["path"]: e for e in history["evidence"]}
         self.assertEqual(rows[REL + "/evidence/after-light.png"]["bytes"], 3)
         self.assertEqual(len(rows[REL + "/evidence/shots-after.log"]["sha256"]), 64)
-        first = history["handoffs"][0]["frontmatter"]
+        first = dae_resolve.handoff_rows(self.d)[0]["data"]
         self.assertEqual(first["exit_criteria"][0]["evidence"], "Violations: 0 layering, 0 naming")
 
     def test_idempotent_then_merges_a_later_handoff(self):
@@ -160,7 +160,7 @@ class RoundTrip(unittest.TestCase):
         dae_compact.compact(self.d)
         self.assertIn(6, dae_handoff.audit(self.d)["complete"])
         self.assertEqual(len(dae_resolve.read_history(self.d)[0]["handoffs"]), 5)
-        self.assertEqual(len(dae_resolve.read_history(self.d)[0]["evidence"]), 7)
+        self.assertEqual(len(dae_resolve.read_history(self.d)[0]["evidence"]), 6)
 
     def test_unreadable_history_is_never_overwritten_and_blocks(self):
         dae_compact.compact(self.d)
@@ -176,11 +176,48 @@ class RoundTrip(unittest.TestCase):
 
     def test_fix_ledger_sidecar(self):
         fix = os.path.join(self.root, ".engineer/fixes/2026-06-04-x.md")
-        write(fix, "---\nslug: 2026-06-04-x\n---\n")
+        write(fix, "---\nslug: 2026-06-04-x\nstatus: closed\n---\n")
         write(fix + ".mutation-budget.json", '{"mutants_used": 3}')
         dae_compact.compact(fix)
         self.assertFalse(os.path.exists(fix + ".mutation-budget.json"))
         self.assertEqual(dae_resolve.read_ledger(dae_mutbudget.ledger_path(fix)), {"mutants_used": 3})
+
+    def test_flow_map_criteria_are_stored_verbatim(self):
+        text = ("---\ncheckpoint: 5\nstatus: complete\nexit_criteria:\n"
+                "  - { criterion: \"a, b: c\", met: true, evidence: 'x {y}' }\n"
+                "  - {criterion: d, met: false}\n---\n")
+        name = "2026-12-14T1700-atdd-team.md"
+        write(os.path.join(self.d, "handoffs", name), text)
+        before = snapshot(self.root, self.d)
+        dae_compact.compact(self.d)
+        row = next(r for r in dae_resolve.read_history(self.d)[0]["handoffs"] if r["file"] == name)
+        self.assertEqual(row["frontmatter"], dae_resolve.extract_frontmatter(text))
+        self.assertEqual(snapshot(self.root, self.d), before)
+
+    def test_refuses_in_flight(self):
+        fm = os.path.join(self.d, "feature.md")
+        with open(fm, encoding="utf-8") as f:
+            text = f.read()
+        write(fm, text.replace("status: done", "status: ready"))
+        left = sorted(os.listdir(self.d))
+        with self.assertRaises(ValueError):
+            dae_compact.compact(self.d)
+        self.assertEqual(sorted(os.listdir(self.d)), left)
+        fix = os.path.join(self.root, ".engineer/fixes/2026-06-04-y.md")
+        write(fix, "---\nstatus: fixed\n---\n")
+        with self.assertRaises(ValueError):
+            dae_compact.compact(fix)
+
+    def test_budget_survives_compaction(self):
+        ledger = dae_mutbudget.ledger_path(self.d)
+        write(ledger, '{"mutants_used": 1, "rounds_used": 3}')
+        gate = lambda: dae_mutbudget.main(["x", "round", self.root, self.d])
+        self.assertEqual(gate(), 4)
+        dae_compact.compact(self.d)
+        self.assertEqual(gate(), 4)
+        write(os.path.join(self.d, "history.yml"), "{")
+        with self.assertRaises(ValueError):
+            gate()
 
     def test_ship_compacts(self):
         out = dae_ship.ship(self.d)

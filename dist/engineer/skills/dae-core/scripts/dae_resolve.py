@@ -328,18 +328,21 @@ def frontmatter_file(path):
     try:
         with open(path, encoding="utf-8") as fh:
             block = extract_frontmatter(fh.read())
+    except (OSError, ValueError) as e:
+        return {}, "%s unreadable: %s" % (name, e)
+    return _parse_frontmatter(block, name)
+
+
+def _parse_frontmatter(block, name):
+    try:
         fm = read_manifest(block) if block else {}
-    except (OSError, ValueError, ManifestError) as e:
+    except (ValueError, ManifestError) as e:
         return {}, "%s unreadable: %s" % (name, e)
     bad = _unterminated(fm)
     if bad:
         return {}, "%s unreadable: unterminated value %r" % (name, bad)
     return fm, None
 
-
-# --------------------------------------------------------------------------
-# Compacted history (dae_compact.py writes it) — the one reader
-# --------------------------------------------------------------------------
 
 def history_path(target):
     """Where a feature dir's (or fix.md's) history lives."""
@@ -366,28 +369,30 @@ def read_history(target):
 def handoff_rows(feature_dir):
     """Every handoff, by name: history.yml rows overlaid with the handoffs/*.md still on disk.
 
-    Row: {file, mtime, data, error, raw, gauntlet_cleared}. `data` is the frontmatter, or
-    None when it did not parse cleanly (`raw` then holds the block and `error` says why)."""
-    rows = {}
-    for r in read_history(feature_dir)[0].get("handoffs") or []:
-        data, raw, error = r.get("frontmatter"), r.get("raw"), None
-        if data is None:
-            error = r.get("error") or "%s unreadable" % r["file"]
-        rows[r["file"]] = {"file": r["file"], "mtime": r.get("mtime") or 0, "data": data,
-                           "raw": raw, "error": error,
-                           "gauntlet_cleared": bool(r.get("gauntlet_cleared"))}
+    Row: {file, mtime, raw, data, error, lossy, gauntlet_cleared}. `raw` is the frontmatter
+    block verbatim, from either source; `data`/`error` are always parsed from it here, so a
+    compacted handoff reads exactly like the file did. `lossy`: the file is not valid UTF-8."""
+    rows = {r["file"]: {"file": r["file"], "mtime": r.get("mtime") or 0,
+                        "raw": str(r.get("frontmatter") or ""), "lossy": False,
+                        "gauntlet_cleared": bool(r.get("gauntlet_cleared"))}
+            for r in read_history(feature_dir)[0].get("handoffs") or []}
     hdir = os.path.join(feature_dir, "handoffs")
     for name in os.listdir(hdir) if os.path.isdir(hdir) else []:
         if not name.endswith(".md"):
             continue
         path = os.path.join(hdir, name)
-        data, error = frontmatter_file(path)
-        with open(path, encoding="utf-8", errors="replace") as fh:
-            text = fh.read()
+        with open(path, "rb") as fh:
+            blob = fh.read()
+        text = blob.decode("utf-8", errors="replace")
         rows[name] = {"file": name, "mtime": os.path.getmtime(path),
-                      "data": None if error else data,
-                      "raw": (extract_frontmatter(text) or "") if error else None,
-                      "error": error, "gauntlet_cleared": "stopped_by: clear" in text}
+                      "raw": extract_frontmatter(text) or "",
+                      "lossy": text.encode("utf-8") != blob,
+                      "gauntlet_cleared": "stopped_by: clear" in text}
+    for name, row in rows.items():
+        data, error = _parse_frontmatter(row["raw"], name)
+        if row["lossy"]:
+            error = "%s unreadable: not UTF-8" % name
+        row.update(data=None if error else data, error=error)
     return [rows[n] for n in sorted(rows)]
 
 
@@ -399,7 +404,10 @@ def read_ledger(path):
     except FileNotFoundError:
         d, name = os.path.split(path)
         target = d if name == "mutation-budget.json" else path[:-len(".mutation-budget.json")]
-        text = read_history(target)[0].get("mutation_budget")
+        history, err = read_history(target)
+        if err:
+            raise ValueError(err)  # an unreadable history must not reset the budget
+        text = history.get("mutation_budget")
         if not isinstance(text, str):
             raise
         return json.loads(text)
