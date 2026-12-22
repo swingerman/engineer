@@ -18,7 +18,6 @@ import os
 import re
 import sys
 
-import dae_delegable
 import dae_handoff
 import dae_resolve
 
@@ -82,9 +81,9 @@ def roadmap_line(feature_dir):
 
     Returns "" when there is no feature.md at all — nothing useful to say.
     """
-    fm = dae_delegable.load_frontmatter(feature_dir)
-    if fm is None:
+    if not dae_resolve.feature_exists(feature_dir):
         return ""
+    fm = dae_resolve.feature_frontmatter(feature_dir)[0]  # advisory: unreadable shows as empty
     ref = fm.get("roadmap_ref")
     status = fm.get("status")
     if ref:
@@ -188,7 +187,7 @@ def state(feature_dir):
     last = dae_handoff._last_handoff(feature_dir)
     last_path = os.path.join(feature_dir, "handoffs", last) if last else None
     handoff = _read_yaml(last_path, frontmatter=True) if last_path else {}
-    fm = dae_delegable.load_frontmatter(feature_dir) or {}
+    fm = dae_resolve.feature_frontmatter(feature_dir)[0]
     res = dae_resolve.resolve(feature_dir)
     autonomy = dae_resolve.effective_autonomy(
         fm, res["manifest"] if res and res["valid"] else None,

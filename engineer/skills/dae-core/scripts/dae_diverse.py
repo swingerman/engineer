@@ -19,7 +19,6 @@ import json
 import sys
 
 import dae_resolve
-from dae_delegable import load_frontmatter
 
 
 def charter_flagged(fm):
@@ -46,9 +45,12 @@ def main(argv):
     if not argv:
         sys.stderr.write("usage: dae_diverse.py <feature-dir>\n")
         return 2
-    fm = load_frontmatter(argv[0])
-    if fm is None:
+    if not dae_resolve.feature_exists(argv[0]):
         sys.stderr.write("no feature.md in %s\n" % argv[0])
+        return 2
+    fm, err = dae_resolve.feature_frontmatter(argv[0])
+    if err:
+        sys.stderr.write(err + "\n")
         return 2
     diverse, reason = evaluate(fm)
     print(json.dumps({"diverse": diverse, "reason": reason}))

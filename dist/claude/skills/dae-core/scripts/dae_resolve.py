@@ -308,20 +308,42 @@ _GP_SAFE = {"front": None, "verify": "human", "lane": "full"}  # unreadable -> t
 _LEGACY_VERIFY = {"light", "standard", "heavy"}  # ponytail: drop with the warning one release after 0.49.0
 
 
-def feature_frontmatter(feature_dir):
-    """(frontmatter dict, error | None) for feature.md. THE reader of a feature's frontmatter;
-    it never raises: unreadable or unparseable input (UnicodeDecodeError is a ValueError) gives
-    ({}, "feature.md unreadable: ..."). A missing feature.md or no frontmatter is ({}, None)."""
-    path = os.path.join(feature_dir, "feature.md")
-    if not os.path.isfile(path):
-        return {}, None
+def _unterminated(v):
+    """The first scalar left as an unterminated flow list/map (read_manifest keeps it as text)."""
+    if isinstance(v, str):
+        return v if v[:1] in "[{" else None
+    kids = v.values() if isinstance(v, dict) else v if isinstance(v, list) else ()
+    return next((u for u in map(_unterminated, kids) if u), None)
+
+
+def frontmatter_file(path):
+    """(frontmatter dict, error | None) for a markdown file. Never raises: an unreadable file,
+    a parse error (UnicodeDecodeError is a ValueError) or an unterminated flow value gives
+    ({}, "<name> unreadable: ..."). No frontmatter is ({}, None)."""
+    name = os.path.basename(path)
     try:
         with open(path, encoding="utf-8") as fh:
             block = extract_frontmatter(fh.read())
         fm = read_manifest(block) if block else {}
     except (OSError, ValueError, ManifestError) as e:
-        return {}, "feature.md unreadable: %s" % e
+        return {}, "%s unreadable: %s" % (name, e)
+    bad = _unterminated(fm)
+    if bad:
+        return {}, "%s unreadable: unterminated value %r" % (name, bad)
     return fm, None
+
+
+def feature_exists(feature_dir):
+    return os.path.isfile(os.path.join(feature_dir, "feature.md"))
+
+
+def feature_frontmatter(feature_dir):
+    """(frontmatter dict, error | None) for a feature. THE reader of feature.md: every gate goes
+    through it, so each says "feature.md unreadable: ..." the same way. A missing feature.md is
+    ({}, None); check feature_exists."""
+    if not feature_exists(feature_dir):
+        return {}, None
+    return frontmatter_file(os.path.join(feature_dir, "feature.md"))
 
 
 class _Profile(dict):

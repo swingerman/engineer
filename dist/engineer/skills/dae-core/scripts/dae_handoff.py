@@ -334,12 +334,9 @@ def harden_gap(feature_dir, rec):
     res = dae_resolve.resolve(feature_dir)
     root = res["methodology_root"] if res else os.path.abspath(feature_dir)
     manifest = res["manifest"] if res and res["valid"] else None
-    try:
-        fm = dae_advise._frontmatter(os.path.join(feature_dir, "feature.md"))
-        if not isinstance(fm, dict):
-            raise dae_resolve.ManifestError("not a mapping")
-    except (OSError, dae_resolve.ManifestError) as e:
-        return "feature.md unreadable: %s" % e
+    fm, err = dae_resolve.feature_frontmatter(feature_dir)
+    if err:
+        return err
     errs = harden_errors(rec["harden_results"], fm, root, manifest,
                          crap=dae_advise.handoff_results(feature_dir)[1])[0]
     return "; ".join(errs) or None
@@ -525,7 +522,7 @@ def project_status(start_dir="."):
     out = []
     for name in sorted(os.listdir(features_dir)):
         fdir = os.path.join(features_dir, name)
-        if not os.path.isfile(os.path.join(fdir, "feature.md")):
+        if not dae_resolve.feature_exists(fdir):
             continue
         a = audit(fdir)
         out.append({

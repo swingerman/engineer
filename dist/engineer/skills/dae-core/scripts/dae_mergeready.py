@@ -17,7 +17,6 @@ import re
 import subprocess
 import sys
 
-import dae_advise
 import dae_diverse
 import dae_prose
 import dae_resolve
@@ -79,11 +78,9 @@ def _merged_prs(root, k):
 
 def _guardrails(feature_dir, manifest, root):
     """Rules that force a human on an all-green bar -> [(name, ok, detail)]. Fail-closed."""
-    try:
-        fm = dae_advise._frontmatter(os.path.join(feature_dir, "feature.md"))
-    except (OSError, ValueError, dae_resolve.ManifestError) as e:
-        fm = None
-        why = "unreadable feature.md: %s" % e
+    fm, why = dae_resolve.feature_frontmatter(feature_dir)
+    why = why or (None if dae_resolve.feature_exists(feature_dir) else "feature.md missing")
+    fm = None if why else fm
     out = []
     flagged = fm is None or dae_diverse.charter_flagged(fm)
     out.append(("not charter-flagged", not flagged, why if fm is None else "charter_flagged=%r" % fm.get("charter_flagged")))

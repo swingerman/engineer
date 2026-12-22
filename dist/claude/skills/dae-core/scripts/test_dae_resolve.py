@@ -895,25 +895,29 @@ class TestGatePolicy(unittest.TestCase):
         self.assertEqual([s for s, _ in problems], ["error", "error"])
 
 
+def _offenders(root, allowed, needles):
+    """Source files under root (not tests) holding any needle, outside the allowlist."""
+    bad = []
+    for d, dirs, files in os.walk(root):
+        dirs[:] = [x for x in dirs if x not in ("node_modules", "tests", "__pycache__")]
+        for f in files:
+            if f.endswith((".py", ".ts", ".tsx")) and not f.startswith("test_") and f not in allowed:
+                text = open(os.path.join(d, f), encoding="utf-8").read()
+                if any(n in text for n in needles):
+                    bad.append(os.path.relpath(os.path.join(d, f), root))
+    return bad
+
+
+_SRC_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+
+
 class TestNoRawGateProfile(unittest.TestCase):
     """No other source file reads the gate_profile or lane field: call dae_resolve.gate_profile."""
     ALLOWED = {"dae_resolve.py", "dae_ontology.py"}  # reader; validation findings
     RAW = ('"gate_profile"', "'gate_profile'", "gate_profile:", '"lane"', "'lane'")
 
-    def offenders(self, root):
-        bad = []
-        for d, dirs, files in os.walk(root):
-            dirs[:] = [x for x in dirs if x not in ("node_modules", "tests", "__pycache__")]
-            for f in files:
-                if f.endswith((".py", ".ts", ".tsx")) and not f.startswith("test_") and f not in self.ALLOWED:
-                    text = open(os.path.join(d, f), encoding="utf-8").read()
-                    if any(s in text for s in self.RAW):
-                        bad.append(os.path.relpath(os.path.join(d, f), root))
-        return bad
-
     def test_only_allowlisted_sources_name_gate_profile_or_lane(self):
-        root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
-        self.assertEqual(self.offenders(root), [], "call dae_resolve.gate_profile instead")
+        self.assertEqual(_offenders(_SRC_ROOT, self.ALLOWED, self.RAW), [], "call dae_resolve.gate_profile instead")
 
     def test_every_raw_read_form_is_caught(self):
         for src in ('fm["lane"]', "fm['lane']", 'fm["gate_profile"]["lane"]', 'fm.get("lane")',
@@ -921,7 +925,47 @@ class TestNoRawGateProfile(unittest.TestCase):
             with tempfile.TemporaryDirectory() as d:
                 with open(os.path.join(d, "rogue.py"), "w", encoding="utf-8") as fh:
                     fh.write("x = %s\n" % src)
-                self.assertEqual(self.offenders(d), ["rogue.py"], src)
+                self.assertEqual(_offenders(d, self.ALLOWED, self.RAW), ["rogue.py"], src)
+
+
+class TestNoRawFeatureMd(unittest.TestCase):
+    """feature.md frontmatter is read in one place: dae_resolve.feature_frontmatter."""
+    # reader; writers that flip status; the lead-time metric (lenient, advisory)
+    ALLOWED = {"dae_resolve.py", "dae_ship.py", "dae_reconcile.py", "dae_metrics.py"}
+    RAW = ('"feature.md"', "'feature.md'", '/feature.md"', "/feature.md'")
+
+    def test_only_allowlisted_sources_name_feature_md(self):
+        self.assertEqual(_offenders(_SRC_ROOT, self.ALLOWED, self.RAW), [], "call dae_resolve.feature_frontmatter instead")
+
+    def test_every_raw_read_form_is_caught(self):
+        for src in ('open(os.path.join(d, "feature.md"))', "open(os.path.join(d, 'feature.md'))",
+                    'Path(d, "feature.md").read_text()', '(Path(d) / "feature.md").read_text()',
+                    'open(f"{d}/feature.md")', "open(f'{d}/feature.md')"):
+            with tempfile.TemporaryDirectory() as d:
+                with open(os.path.join(d, "rogue.py"), "w", encoding="utf-8") as fh:
+                    fh.write("x = %s\n" % src)
+                self.assertEqual(_offenders(d, self.ALLOWED, self.RAW), ["rogue.py"], src)
+
+
+class TestFeatureFrontmatter(unittest.TestCase):
+    def fm(self, data):
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "feature.md"), "wb") as fh:
+                fh.write(data)
+            return dr.feature_frontmatter(d)
+
+    def test_unreadable_and_unterminated_are_errors(self):
+        for data in (b"\xff\xfe\x00", b"---\nsize: [M\n---\n", b"---\ngate_profile: {a: b\n---\n"):
+            fm, err = self.fm(data)
+            self.assertEqual(fm, {})
+            self.assertTrue(err.startswith("feature.md unreadable"), data)
+
+    def test_readable_and_missing(self):
+        self.assertEqual(self.fm(b"---\nsize: M\ngate_profile: {lane: full}\n---\n"),
+                         ({"size": "M", "gate_profile": {"lane": "full"}}, None))
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(dr.feature_frontmatter(d), ({}, None))
+            self.assertFalse(dr.feature_exists(d))
 
 
 if __name__ == "__main__":

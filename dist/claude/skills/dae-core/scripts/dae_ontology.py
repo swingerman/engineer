@@ -103,18 +103,10 @@ def _read(path):
 
 
 def load_feature(feature_dir):
-    """Frontmatter dict for a feature, {} if unparseable, None if no feature.md."""
-    text = _read(os.path.join(feature_dir, "feature.md"))
-    if text is None:
+    """Frontmatter dict for a feature, {} if unreadable, None if no feature.md."""
+    if not dae_resolve.feature_exists(feature_dir):
         return None
-    block = dae_resolve.extract_frontmatter(text)
-    if block is None:
-        return {}
-    try:
-        data = dae_resolve.read_manifest(block)
-    except Exception:
-        return {}
-    return data if isinstance(data, dict) else {}
+    return dae_resolve.feature_frontmatter(feature_dir)[0]
 
 
 def ac_ids(feature_dir):
