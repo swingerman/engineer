@@ -288,5 +288,21 @@ class EvidenceTest(unittest.TestCase):
                 dae_compact.compact(fdir)
 
 
+    def test_symlinked_sidecar_file_never_read(self):
+        for rel in ("run-graph.yml", "mutation-budget.json", "session-log.md", "handoffs/h1.md",
+                    "evidence/.link"):
+            fdir, root = self._media()
+            os.remove(os.path.join(fdir, "evidence", "shot.png"))
+            os.remove(os.path.join(fdir, "evidence", "big.log"))
+            outside = os.path.join(root, "private.txt")
+            with open(outside, "w") as f:
+                f.write("---\nskill: x\n---\nsecret\n")
+            os.symlink(outside, os.path.join(fdir, rel))
+            self._done(fdir)
+            with self.assertRaisesRegex(ValueError, "symlink", msg=rel):
+                dae_compact.compact(fdir)
+            self.assertFalse(os.path.exists(os.path.join(fdir, "history.yml")), rel)
+
+
 if __name__ == "__main__":
     unittest.main()

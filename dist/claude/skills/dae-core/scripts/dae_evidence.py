@@ -87,13 +87,18 @@ def pending(target):
 
 
 def files_under(path):
-    """Files of one sidecar. A linked directory is refused: walking it would publish, keep or
-    delete files that are not this feature's."""
-    if os.path.islink(path) and os.path.isdir(path):
-        raise ValueError("%s is a symlink: replace it with a real directory" % path)
-    if not os.path.isdir(path):
-        return [path]
-    return [os.path.join(r, f) for r, _, fs in os.walk(path) for f in fs]
+    """Files of one sidecar. Any symlink is refused: following it would publish, hash or copy
+    into history.yml a file that is not this feature's."""
+    found = [path]
+    if os.path.isdir(path) and not os.path.islink(path):
+        found = []
+        for base, dirs, names in os.walk(path):
+            found += [os.path.join(base, n) for n in names]
+            found += [d for d in (os.path.join(base, n) for n in dirs) if os.path.islink(d)]
+    link = next((p for p in [path] + found if os.path.islink(p)), None)
+    if link:
+        raise ValueError("%s is a symlink: replace it with the real file or directory" % link)
+    return found
 
 
 def media_to_publish(target, manifest):
@@ -102,8 +107,8 @@ def media_to_publish(target, manifest):
     evidence = os.path.join(target, "evidence") + os.sep
     for doomed in pending(target):
         for path in sorted(files_under(doomed)):
-            if os.path.islink(path) or not os.path.getsize(path):
-                continue  # deleting a link or an empty file loses nothing
+            if not os.path.getsize(path):
+                continue  # deleting an empty file loses nothing
             dot = any(p.startswith(".") for p in os.path.relpath(path, target).split(os.sep))
             if is_media(path) or (path.startswith(evidence) and not dot
                                   and is_pr_media(path, manifest)):

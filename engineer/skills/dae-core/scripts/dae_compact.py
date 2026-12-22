@@ -159,7 +159,7 @@ def compact(target):
             continue
         row = _evidence_row(path, root)
         evidence[row["path"]] = row
-        if (path not in published and path not in folded and not os.path.islink(path)
+        if (path not in published and path not in folded
                 and not dae_evidence.is_media(path) and dae_evidence.is_pr_media(path, manifest)):
             files[row["path"]] = _content(path)
     for r in [] if fix else dae_resolve.handoff_rows(target):
