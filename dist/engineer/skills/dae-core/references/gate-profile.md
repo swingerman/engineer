@@ -115,7 +115,8 @@ feature carrying `verify: auto` may **auto-merge its PR** — the one carve-out 
 the "PR merge is always human" rule — **iff** `scripts/dae_mergeready.py` reports
 `ready: true`. It aggregates the existing signals (all `exit_criteria` met
 through the final gate, `dae_ontology` clean, `dae_arch` clean, the gauntlet
-cleared if a bar was declared, CI green) and is **fail-closed**: any signal it
+cleared if a bar was declared, the feature compacted and committed at the PR
+head, CI green) and is **fail-closed**: any signal it
 cannot affirmatively confirm is a blocker → human.
 
 **Guardrails — these force human even on an all-green bar:**

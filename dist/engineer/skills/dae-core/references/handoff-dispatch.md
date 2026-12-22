@@ -94,6 +94,9 @@ but only when `${DAE_CORE}/scripts/dae_mergeready.py <feature-dir>`
 returns `ready: true` (fail-closed) and no guardrail forces human (opt-in,
 `autonomy_level` not `low`, no uncovered qualitative surface, no charter-flagged
 path, default `validation_method` — see `${DAE_CORE}/references/gate-profile.md`).
+That includes compaction: `dae_compact.py <feature-dir>` is the last commit
+before merge (`dae_ship.py` runs it; run it again if a later round wrote new
+handoffs), pushed, or the bar is red. Run it before a human merge too.
 It posts the readiness bar as the PR comment. This is the **sole** exception to
 "merging a PR always asks"; every other item above — comments, self-modifying
 config, deploys, other external writes — still always asks, even under `verify: auto`.

@@ -157,19 +157,21 @@ def breadcrumb(feature_dir):
     return render_breadcrumb(feature_name, done, header["cp"], detail, roadmap)
 
 
-def _read_yaml(path, frontmatter=False):
-    """A kit-YAML file (or its frontmatter) as a dict; {} when absent or bad."""
-    if not os.path.isfile(path):
-        return {}
-    with open(path, encoding="utf-8") as f:
-        text = f.read()
-    if frontmatter:
-        text = dae_resolve.extract_frontmatter(text) or ""
+def _parse(text):
+    """Kit-YAML text as a dict; {} when absent or bad."""
     try:
-        data = dae_resolve.read_manifest(text)
+        data = dae_resolve.read_manifest(text or "")
     except Exception:
         return {}
     return data if isinstance(data, dict) else {}
+
+
+def _read_yaml(path):
+    """A kit-YAML file as a dict; {} when absent or bad."""
+    if not os.path.isfile(path):
+        return {}
+    with open(path, encoding="utf-8") as f:
+        return _parse(f.read())
 
 
 def state(feature_dir):
@@ -180,13 +182,16 @@ def state(feature_dir):
         with open(progress_path, encoding="utf-8") as f:
             header = parse_current_header(f.read())
     cp = header["cp"] if header else None
+    graph = os.path.join(feature_dir, "run-graph.yml")
+    graph = (_read_yaml(graph) if os.path.isfile(graph)
+             else _parse(dae_resolve.read_history(feature_dir)[0].get("run_graph")))
     segment = next(
-        (s.get("name") for s in _read_yaml(
-            os.path.join(feature_dir, "run-graph.yml")).get("segments") or []
+        (s.get("name") for s in graph.get("segments") or []
          if isinstance(s, dict) and cp in (s.get("checkpoints") or [])), None)
     last = dae_handoff._last_handoff(feature_dir)
     last_path = os.path.join(feature_dir, "handoffs", last) if last else None
-    handoff = _read_yaml(last_path, frontmatter=True) if last_path else {}
+    handoff = next((r["data"] for r in dae_resolve.handoff_rows(feature_dir)
+                    if r["file"] == last), None) or {}
     fm = dae_resolve.feature_frontmatter(feature_dir)[0]
     res = dae_resolve.resolve(feature_dir)
     autonomy = dae_resolve.effective_autonomy(

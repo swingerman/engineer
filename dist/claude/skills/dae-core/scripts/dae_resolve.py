@@ -328,13 +328,95 @@ def frontmatter_file(path):
     try:
         with open(path, encoding="utf-8") as fh:
             block = extract_frontmatter(fh.read())
+    except (OSError, ValueError) as e:
+        return {}, "%s unreadable: %s" % (name, e)
+    return _parse_frontmatter(block, name)
+
+
+def _parse_frontmatter(block, name):
+    try:
         fm = read_manifest(block) if block else {}
-    except (OSError, ValueError, ManifestError) as e:
+    except (ValueError, ManifestError) as e:
         return {}, "%s unreadable: %s" % (name, e)
     bad = _unterminated(fm)
     if bad:
         return {}, "%s unreadable: unterminated value %r" % (name, bad)
     return fm, None
+
+
+def history_path(target):
+    """Where a feature dir's (or fix.md's) history lives."""
+    return target + ".history.yml" if target.endswith(".md") else os.path.join(target, "history.yml")
+
+
+def read_history(target):
+    """(history dict, error | None). No history file is ({}, None)."""
+    path = history_path(target)
+    try:
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+        if not (isinstance(data, dict) and all(
+                isinstance(r, dict) and isinstance(r.get("file"), str)
+                for r in data.get("handoffs") or [])):
+            raise ValueError("not a history mapping")
+    except FileNotFoundError:
+        return {}, None
+    except (OSError, ValueError, TypeError) as e:
+        return {}, "%s unreadable: %s" % (os.path.basename(path), e)
+    return data, None
+
+
+def handoff_rows(feature_dir):
+    """Every handoff, by name: history.yml rows overlaid with the handoffs/*.md still on disk.
+
+    Row: {file, mtime, raw, body, data, error, lossy, gauntlet_cleared}. `body` is the markdown
+    after the frontmatter (in history, only the sections dae_compact kept). `raw` is the frontmatter
+    block verbatim, from either source; `data`/`error` are always parsed from it here, so a
+    compacted handoff reads exactly like the file did. `lossy`: the file is not valid UTF-8."""
+    rows = {r["file"]: {"file": r["file"], "mtime": r.get("mtime") or 0,
+                        "raw": str(r.get("frontmatter") or ""), "lossy": False,
+                        "body": str(r.get("body") or ""),
+                        "gauntlet_cleared": bool(r.get("gauntlet_cleared"))}
+            for r in read_history(feature_dir)[0].get("handoffs") or []}
+    hdir = os.path.join(feature_dir, "handoffs")
+    for name in os.listdir(hdir) if os.path.isdir(hdir) else []:
+        if not name.endswith(".md"):
+            continue
+        path = os.path.join(hdir, name)
+        with open(path, "rb") as fh:
+            blob = fh.read()
+        text = blob.decode("utf-8", errors="replace")
+        block = extract_frontmatter(text)
+        lines = text.splitlines(keepends=True)
+        if block is not None:  # past the closing fence
+            lines = lines[next(i for i in range(1, len(lines)) if lines[i].strip() == "---") + 1:]
+        rows[name] = {"file": name, "mtime": os.path.getmtime(path),
+                      "raw": block or "", "body": "".join(lines),
+                      "lossy": text.encode("utf-8") != blob,
+                      "gauntlet_cleared": "stopped_by: clear" in text}
+    for name, row in rows.items():
+        data, error = _parse_frontmatter(row["raw"], name)
+        if row["lossy"]:
+            error = "%s unreadable: not UTF-8" % name
+        row.update(data=None if error else data, error=error)
+    return [rows[n] for n in sorted(rows)]
+
+
+def read_ledger(path):
+    """The mutation budget ledger at `path`, from disk or from the history that absorbed it."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return json.load(fh)
+    except FileNotFoundError:
+        d, name = os.path.split(path)
+        target = d if name == "mutation-budget.json" else path[:-len(".mutation-budget.json")]
+        history, err = read_history(target)
+        if err:
+            raise ValueError(err)  # an unreadable history must not reset the budget
+        text = history.get("mutation_budget")
+        if not isinstance(text, str):
+            raise
+        return json.loads(text)
 
 
 def feature_exists(feature_dir):

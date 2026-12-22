@@ -57,8 +57,8 @@ Do the whole thing in one context. **No sub-agents, no inter-phase handoffs.**
 6. **Ship commit, then land** — before the PR, run
    `${DAE_CORE}/scripts/dae_ship.py <feature-dir>`
    and commit its writes (`feature.md status: done`, `progress.md`, roadmap
-   `shipped`) plus any verify-app feature-map row and in-repo session-summary
-   entry as the branch's last commit (`ship: <slug>`). Main then shows `done`
+   `shipped`, and the compaction into `history.yml`: `git add -A <feature-dir>`)
+   plus any verify-app feature-map row as the branch's last commit (`ship: <slug>`). Main then shows `done`
    exactly when the PR merges. Open the PR; update the tracker row via the driver
    (`references/tracker.md`). Back gate is `verify: human` — present it as a
    choice point (`${DAE_CORE}/references/choice-points.md`): recommend

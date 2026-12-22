@@ -12,11 +12,14 @@ Usage:
   dae_mutbudget.py run   <root> <target> <mutants>   charge a mutation run's mutant count
   dae_mutbudget.py round <root> <target>             charge one kill round
 Exit codes: 0 ok, 2 bad limit in the manifest, 3 usage error, 4 over budget -- stop, report the survivors, do not continue,
-5 already scored: harden_results holds a verified mutation_commit equal to HEAD; mutation does not run twice
+5 already scored: harden_results holds a verified mutation_commit equal to HEAD; mutation does not run twice,
+6 the ledger or the history.yml holding it is unreadable -- stop, fix it
 """
 import json
 import os
 import sys
+
+import dae_resolve
 
 DEFAULTS = {"scope": "changed_functions", "max_mutants": 50, "max_kill_rounds": 3}
 
@@ -66,10 +69,12 @@ def _gate(root, target, kind, n):
         print("mutation.%s must be a positive integer" % ", mutation.".join(bad), file=sys.stderr)
         return 2
     try:
-        with open(path) as f:
-            ledger = json.load(f)
+        ledger = dae_resolve.read_ledger(path)  # disk, else the compacted history
     except FileNotFoundError:
         ledger = {}
+    except (OSError, ValueError) as e:
+        print("LEDGER UNREADABLE: %s. Fix it; the budget is never reset." % e, file=sys.stderr)
+        return 6
     ok, ledger = charge(lim, ledger, kind, n)
     if not ok:
         print("OVER BUDGET: %s %d would exceed the limit. Stop and report the survivors."

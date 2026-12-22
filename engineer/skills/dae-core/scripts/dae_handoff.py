@@ -65,16 +65,20 @@ def parse_handoff(text):
     but feature.md still claimed status: done. Keeping 'partial' as a distinct
     value lets callers report it explicitly instead of confusing it with absent.
     """
+    return _record(_load(dae_resolve.extract_frontmatter(text)))
+
+
+def _load(block):
+    try:
+        return dae_resolve.read_manifest(block) if block else {}
+    except dae_resolve.ManifestError:
+        return {}
+
+
+def _record(data):
     rec = {"checkpoint": None, "status": None, "exit_criteria": [],
            "skill": None, "agent_id": None, "real_run": None, "express": False,
            "harden_results": None, "crap_results": None}
-    fm = dae_resolve.extract_frontmatter(text)
-    if not fm:
-        return rec
-    try:
-        data = dae_resolve.read_manifest(fm)
-    except dae_resolve.ManifestError:
-        return rec
     if not isinstance(data, dict):
         return rec
     cp = data.get("checkpoint")
@@ -165,11 +169,21 @@ def real_run_gap(feature_dir, rec):
         return "real_run.evidence is empty -- capture evidence by running the real app"
     for path in evidence:
         full = os.path.join(root, str(path))
+        if not os.path.exists(full) and _compacted_bytes(feature_dir, str(path)):
+            continue
         # ponytail: existence + non-empty only; a captured-after-CP5 timestamp
         # check would need git history, since checkout resets mtimes.
         if not os.path.isfile(full) or os.path.getsize(full) == 0:
             return "real_run evidence %s is missing or empty" % path
     return None
+
+
+def _compacted_bytes(feature_dir, path):
+    """Size history.yml recorded for an evidence path (or URL) compaction removed; 0 if none."""
+    for e in dae_resolve.read_history(feature_dir)[0].get("evidence") or []:
+        if os.path.normpath(path) == e.get("path") or path == e.get("url"):
+            return e.get("bytes") or 0
+    return 0
 
 
 def _is_num(v):
@@ -314,8 +328,7 @@ def _mutation_errors(hr, root, manifest):
     if not isinstance(path, str):
         return errs + ["harden_results.mutation_budget must be the ledger path"]
     try:
-        with open(os.path.join(root, path), encoding="utf-8") as f:
-            ledger = json.load(f)
+        ledger = dae_resolve.read_ledger(os.path.join(root, path))
         lim = dae_mutbudget.limits(root, manifest)
         if dae_mutbudget._bad_limits(lim):
             raise ValueError("manifest mutation limits invalid")
@@ -343,16 +356,9 @@ def harden_gap(feature_dir, rec):
 
 
 def _all_records(feature_dir):
-    """Return [(filename, rec), ...] for all parsed handoffs in feature_dir/handoffs."""
-    records = []
-    hdir = os.path.join(feature_dir, "handoffs")
-    if os.path.isdir(hdir):
-        for name in sorted(os.listdir(hdir)):
-            if not name.endswith(".md"):
-                continue
-            with open(os.path.join(hdir, name), encoding="utf-8") as f:
-                records.append((name, parse_handoff(f.read())))
-    return records
+    """Return [(filename, rec), ...] for all handoffs, on disk or compacted."""
+    return [(r["file"], _record(_load(r["raw"])))
+            for r in dae_resolve.handoff_rows(feature_dir)]
 
 
 # Principle 7: who must not verify whose work. CP5 implements, CP6 refines
@@ -490,14 +496,8 @@ def _feature_field(feature_dir, key):
 
 def _last_handoff(feature_dir):
     """Newest handoff filename by mtime, or None."""
-    hdir = os.path.join(feature_dir, "handoffs")
-    if not os.path.isdir(hdir):
-        return None
-    files = [n for n in os.listdir(hdir) if n.endswith(".md")]
-    if not files:
-        return None
-    files.sort(key=lambda n: os.path.getmtime(os.path.join(hdir, n)))
-    return files[-1]
+    rows = dae_resolve.handoff_rows(feature_dir)
+    return max(rows, key=lambda r: (r["mtime"], r["file"]))["file"] if rows else None
 
 
 def project_status(start_dir="."):

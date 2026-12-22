@@ -17,6 +17,7 @@ import re
 import subprocess
 import sys
 
+import dae_compact
 import dae_diverse
 import dae_prose
 import dae_resolve
@@ -52,17 +53,7 @@ def _gauntlet_cleared(feature_dir):
     """A declared gauntlet must have ended clean. ponytail: grep the handoffs for
     `stopped_by: clear`; upgrade to parsing gauntlet_rounds[] if a subtler
     verdict ever matters."""
-    hdir = os.path.join(feature_dir, "handoffs")
-    if not os.path.isdir(hdir):
-        return False
-    for name in os.listdir(hdir):
-        try:
-            with open(os.path.join(hdir, name), encoding="utf-8", errors="replace") as fh:
-                if "stopped_by: clear" in fh.read():
-                    return True
-        except OSError:
-            continue
-    return False
+    return any(r["gauntlet_cleared"] for r in dae_resolve.handoff_rows(feature_dir))
 
 
 def _merged_prs(root, k):
@@ -102,7 +93,7 @@ def _pr_view(root, branch):
         return None, "no branch on feature.md"
     try:
         p = subprocess.run(
-            ["gh", "pr", "view", branch, "--json", "state,statusCheckRollup,body"],
+            ["gh", "pr", "view", branch, "--json", "state,statusCheckRollup,body,headRefOid"],
             cwd=root, capture_output=True, text=True)
     except FileNotFoundError:
         return None, "gh CLI not available"
@@ -112,6 +103,26 @@ def _pr_view(root, branch):
         return json.loads(p.stdout), None
     except ValueError:
         return None, "unparseable gh output"
+
+
+def _compacted(feature_dir, pr):
+    """Compacted, committed, and that commit is the PR head: what merges is what was checked."""
+    def git(*a):
+        p = subprocess.run(["git", "-C", feature_dir, *a], capture_output=True, text=True)
+        return p.stdout.strip() if p.returncode == 0 else None
+    try:
+        left = dae_compact.pending(feature_dir)
+        history, err = dae_resolve.read_history(feature_dir)
+        if err or left or not history:
+            return False, err or "run dae_compact.py and commit: %s" % (
+                ", ".join(os.path.basename(p) for p in left) or "no history.yml")
+        if git("status", "--porcelain", "--", ".") != "":
+            return False, "feature dir has uncommitted changes (or no git)"
+        if not pr or pr.get("headRefOid") != git("rev-parse", "HEAD"):
+            return False, "PR head is not the local HEAD: push first"
+    except OSError as e:
+        return False, str(e)
+    return True, "history.yml committed at PR head"
 
 
 def _prose_detail(hits):
@@ -183,6 +194,7 @@ def gather(feature_dir, final_cp=LAST_CP):
         checks.append(("PR body prose clean", not hits, _prose_detail(hits) or "clean"))
 
     # CI / open PR
+    checks.append(("feature compacted", *_compacted(feature_dir, pr)))
     ci_ok, ci_detail = _ci_green(pr, pr_err)
     checks.append(("CI green on open PR", ci_ok, ci_detail))
 

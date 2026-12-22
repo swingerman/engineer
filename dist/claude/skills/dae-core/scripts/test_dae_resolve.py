@@ -930,8 +930,8 @@ class TestNoRawGateProfile(unittest.TestCase):
 
 class TestNoRawFeatureMd(unittest.TestCase):
     """feature.md frontmatter is read in one place: dae_resolve.feature_frontmatter."""
-    # reader; writers that flip status; the lead-time metric (lenient, advisory)
-    ALLOWED = {"dae_resolve.py", "dae_ship.py", "dae_reconcile.py", "dae_metrics.py"}
+    # reader; writers that flip status; the lead-time metric (lenient, advisory); compact only names it (kept set)
+    ALLOWED = {"dae_resolve.py", "dae_ship.py", "dae_reconcile.py", "dae_metrics.py", "dae_compact.py"}
     RAW = ('"feature.md"', "'feature.md'", '/feature.md"', "/feature.md'")
 
     def test_only_allowlisted_sources_name_feature_md(self):
