@@ -21,6 +21,7 @@ import subprocess
 import sys
 
 import dae_advise
+import dae_evidence
 import dae_resolve
 
 # Checkpoints 0 (Onboard) and 1.5 (Ready) are human/feature-init gated — they
@@ -139,9 +140,11 @@ def real_run_gap(feature_dir, rec):
     """None if this CP7 handoff cites real-app evidence, else the reason it doesn't.
 
     On an onboarded project CP7 must show the real app running: the handoff's
-    `real_run: {skill, evidence: [paths]}` names the manifest's `verify_app`
-    skill, and every evidence path (relative to the methodology root) exists
-    and is non-empty. `verify_app: none` is the explicit, reviewable opt-out.
+    `real_run: {skill, pr_comment, evidence: [...]}` names the manifest's
+    `verify_app` skill. A string entry is a path (relative to the methodology
+    root) that exists and is non-empty. PR media (dae_evidence.py) is a
+    {url, sha256, bytes} entry instead, next to the `pr_comment` that carries
+    it; an untracked media path does not count. `verify_app: none` is the explicit, reviewable opt-out.
     No manifest -> not onboarded -> no requirement.
     """
     root, manifest_path = dae_resolve.find_methodology_root(feature_dir)
@@ -163,11 +166,16 @@ def real_run_gap(feature_dir, rec):
     if rr.get("skill") != app:
         return "CP7 handoff has no real_run block citing skill %s" % app
     evidence = rr.get("evidence")
-    if isinstance(evidence, str):
+    if isinstance(evidence, (str, dict)):
         evidence = [evidence]
     if not evidence:
         return "real_run.evidence is empty -- capture evidence by running the real app"
     for path in evidence:
+        if isinstance(path, dict):
+            why = _uploaded_gap(path, rr.get("pr_comment"))
+            if why:
+                return why
+            continue
         full = os.path.join(root, str(path))
         if not os.path.exists(full) and _compacted_bytes(feature_dir, str(path)):
             continue
@@ -175,7 +183,33 @@ def real_run_gap(feature_dir, rec):
         # check would need git history, since checkout resets mtimes.
         if not os.path.isfile(full) or os.path.getsize(full) == 0:
             return "real_run evidence %s is missing or empty" % path
+        # committed media from before PR uploads stays valid
+        if dae_evidence.is_pr_media(full, manifest) and not _tracked(root, str(path)):
+            return ("real_run evidence %s is PR media: run dae_evidence.py upload and cite "
+                    "its url + sha256" % path)
     return None
+
+
+_GITHUB = r"https://(github\.com|[\w-]+\.ghe\.com)/"
+
+
+def _uploaded_gap(entry, comment):
+    """None if a PR-media entry carries a GitHub URL, a sha256 and a size, in a PR comment."""
+    url, size = str(entry.get("url")), entry.get("bytes")
+    if not re.match(_GITHUB + r"(user-attachments/assets/|[^/]+/[^/]+/releases/download/)[\w.-]", url):
+        return "real_run evidence url %s is not a GitHub attachment or release asset" % url
+    if not re.fullmatch(r"[0-9a-f]{64}", str(entry.get("sha256"))):
+        return "real_run evidence %s has no sha256" % url
+    if not isinstance(size, int) or size <= 0:
+        return "real_run evidence %s is empty (bytes)" % url
+    if not re.match(_GITHUB + r"[^/]+/[^/]+/pull/\d+#issuecomment-\d+$", str(comment)):
+        return "real_run.pr_comment must be the URL of the PR comment carrying the evidence"
+    return None
+
+
+def _tracked(root, path):
+    return subprocess.run(["git", "-C", root, "ls-files", "--error-unmatch", "--", path],
+                          capture_output=True).returncode == 0
 
 
 def _compacted_bytes(feature_dir, path):

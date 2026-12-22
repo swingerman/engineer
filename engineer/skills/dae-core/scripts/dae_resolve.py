@@ -656,6 +656,7 @@ def validate_manifest(manifest):
     # Quality thresholds in range
     for key in ("crap_max", "coverage_min", "mutation_score_min"):
         _check_range(errors, manifest, "quality_thresholds", key, 0, 100)
+    _check_range(errors, manifest, "evidence", "max_inline_kb", 1, 1000000)
 
     # Verification independence implies the verifier role
     verification = manifest.get("verification")

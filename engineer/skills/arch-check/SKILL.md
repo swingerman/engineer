@@ -60,13 +60,17 @@ handoff of its own, so this is where CP8's refinement-advisor reads it.
 ### Step 1.6 — Real-app run
 
 Read `manifest.verify_app`. Unless it is `none`, invoke that project skill
-(`.claude/skills/<verify_app>/SKILL.md`) for this feature's feature-map rows:
+(`.claude/skills/<verify_app>/SKILL.md`) for this feature's feature-map rows.
+First run `python3 ${DAE_CORE}/scripts/dae_evidence.py ignore`, then:
 Launch → Doctor → Drive → Evidence → Cleanup, writing evidence to
 `features/<slug>/evidence/`. No row for this feature → add it first (see
 `${DAE_CORE}/references/verify-app-skill.md`). A failing run is a
-verification failure, not a skip. For features created on or after the
-cutoff, `dae_handoff.py` refuses a CP7 handoff that has no `real_run` block
-with existing evidence files. Passing tests don't count. Older features pass
+verification failure, not a skip. After the run, `python3
+${DAE_CORE}/scripts/dae_evidence.py upload features/<slug>` puts screenshots,
+videos and oversized files in the PR (open a draft PR first) and prints the
+`real_run` block. For features created on or after the cutoff, `dae_handoff.py`
+refuses a CP7 handoff that has no `real_run` block with real evidence: files, or
+PR URL plus sha256. Passing tests don't count. Older features pass
 with a warning.
 
 ### Step 2 — Present violations
@@ -97,7 +101,7 @@ criterion with `verified_by: tool` and the `dae_arch.py` exit status as evidence
 and carries crap-analyzer's summary as a `crap_results` block (`max_crap`,
 `offenders: [{symbol, file, crap, coverage}]`, `command`). CP8's harden and
 refinement-advisor read that block. On an onboarded project it also carries
-the `real_run` block (`skill`, `evidence` paths) and a "feature works in the
+the `real_run` block as `dae_evidence.py upload` printed it, and a "feature works in the
 real app" criterion, `verified_by: tool`, quoting the observed result.
 `recommended_next`: "/engineer.harden (CP8)".
 

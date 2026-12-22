@@ -138,6 +138,15 @@ def compact(target):
             evidence[row["path"]] = row
     for r in [] if fix else dae_resolve.handoff_rows(target):
         for cited in _cited(r["data"]):  # may live outside the dir and be compacted away later
+            if isinstance(cited, dict):  # PR media: the URL and hash are all git keeps
+                url, sha = cited.get("url"), cited.get("sha256")
+                local = [e for e in evidence.values() if e.get("path") and e.get("sha256") == sha]
+                for e in local:
+                    e["url"] = url
+                if not local:
+                    evidence[url] = {"path": None, "url": url, "sha256": sha,
+                                     "bytes": cited.get("bytes")}
+                continue
             full = os.path.join(root, cited)
             if os.path.isfile(full):
                 row = _evidence_row(full, root)
@@ -164,7 +173,8 @@ def compact(target):
 def _cited(frontmatter):
     rr = (frontmatter or {}).get("real_run")
     ev = rr.get("evidence") if isinstance(rr, dict) else None
-    return [ev] if isinstance(ev, str) else [str(p) for p in ev or []]
+    ev = [ev] if isinstance(ev, (str, dict)) else ev or []
+    return [p if isinstance(p, dict) else str(p) for p in ev]
 
 
 def main(argv):

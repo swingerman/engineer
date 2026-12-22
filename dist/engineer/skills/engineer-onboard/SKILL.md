@@ -91,7 +91,7 @@ breadcrumb.
    - **Then link / migrate / create** (see *Migration* in `references/roadmap.md`):
      - **Discover** roadmap-shaped sources read-only — `ROADMAP.md` / `docs/roadmap.md` / a `## Roadmap` README section; a Notion page or DB named "Roadmap"; GitHub milestones / Projects / `epic`-labelled issues; an existing `manifest.roadmap` ref.
      - **Link** if a source is already in DAE shape on the chosen host. **Migrate** if a source exists elsewhere/in another shape — parse it into `RoadmapItem`s (human confirms/edits), write to the chosen host; cross-host is fine; join items to discovered features so shipped/in-progress work back-links its `feature_slug` instead of re-listing as "planned"; leave the source in place as `migrated_from` (never delete). **Create** (seed from the Step 8 triage) if nothing is found — for `local`, `dae_roadmap.py init` then `upsert` the seeds.
-6. **Bootstrap layout** — create `features/`, empty `.engineer/discussions.log`; ensure `.build/` is gitignored.
+6. **Bootstrap layout** — create `features/`, empty `.engineer/discussions.log`; ensure `.build/` is gitignored; run `python3 ${DAE_CORE}/scripts/dae_evidence.py ignore` so evidence media cannot be committed.
 7. **Discover features** — walk the repo (read-only) for every feature-shaped chunk, **documented and undocumented**:
    - *Documented* — Speckit `specs/NNN-slug/`, feature branches, `docs/specs/*.md`, GitHub Issues used as specs, informal README specs.
    - *Undocumented* — feature-shaped code with no spec at all: scan the packages/modules for coherent capabilities (a route group, a service, a UI surface) that no document covers.

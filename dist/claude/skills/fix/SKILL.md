@@ -95,7 +95,7 @@ Invoke `engineer:refine` on touched code. Set `status: refined`.
 
 ### Step 6 — Verify (CP7)
 
-Run `engineer:arch-check` on each touched feature. Run `crap-analyzer` on the fix diff. Run the project's `verify-<app>` skill (`manifest.verify_app`, unless `none`) to reproduce the original report's path in the real app and show it now works; record its evidence paths as `real_run`. Record results. Set `status: verified`.
+Run `engineer:arch-check` on each touched feature. Run `crap-analyzer` on the fix diff. Run the project's `verify-<app>` skill (`manifest.verify_app`, unless `none`) to reproduce the original report's path in the real app and show it now works. Run `${DAE_CORE}/scripts/dae_evidence.py ignore` before it and `dae_evidence.py upload <fix-dir>` after it (media goes into the PR, `${DAE_CORE}/references/verify-app-skill.md`); record the printed block as `real_run`. Record results. Set `status: verified`.
 
 ### Step 7 — Harden (CP8 + CONFIRM-FIRST GATE 2)
 
