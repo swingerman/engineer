@@ -13,7 +13,6 @@ Usage:
                                              latest-complete checkpoint, gaps,
                                              and last handoff (project-wide)
 """
-import datetime
 import json
 import os
 import re
@@ -38,15 +37,7 @@ REAL_RUN_CUTOFF = "2026-10-20"
 HARDEN_CUTOFF = "2026-12-21"
 
 
-def before_cutoff(stamp, cutoff):
-    """True only for a valid YYYY-MM-DD (first 10 chars of `stamp`) earlier than `cutoff`.
-    Missing or malformed is NOT before: fail closed, the full rules apply."""
-    day = str(stamp or "")[:10]
-    try:
-        datetime.datetime.strptime(day, "%Y-%m-%d")
-    except ValueError:
-        return False
-    return len(day) == 10 and day < cutoff
+before_cutoff = dae_resolve.before_cutoff
 
 
 def _num(val):
@@ -144,7 +135,7 @@ def real_run_gap(feature_dir, rec):
     `verify_app` skill. A string entry is a path (relative to the methodology
     root) that exists and is non-empty. PR media (dae_evidence.py) is a
     {url, sha256, bytes} entry instead, next to the `pr_comment` that carries
-    it; an untracked media path does not count. `verify_app: none` is the explicit, reviewable opt-out.
+    it. dae_evidence.entry_gap decides. `verify_app: none` is the explicit, reviewable opt-out.
     No manifest -> not onboarded -> no requirement.
     """
     root, manifest_path = dae_resolve.find_methodology_root(feature_dir)
@@ -165,59 +156,12 @@ def real_run_gap(feature_dir, rec):
     rr = rec["real_run"] or {}
     if rr.get("skill") != app:
         return "CP7 handoff has no real_run block citing skill %s" % app
-    evidence = rr.get("evidence")
-    if isinstance(evidence, (str, dict)):
-        evidence = [evidence]
+    evidence = dae_evidence.entries(rr)
     if not evidence:
         return "real_run.evidence is empty -- capture evidence by running the real app"
-    for path in evidence:
-        if isinstance(path, dict):
-            why = _uploaded_gap(path, rr.get("pr_comment"))
-            if why:
-                return why
-            continue
-        full = os.path.join(root, str(path))
-        if not os.path.exists(full) and _compacted_bytes(feature_dir, str(path)):
-            continue
-        # ponytail: existence + non-empty only; a captured-after-CP5 timestamp
-        # check would need git history, since checkout resets mtimes.
-        if not os.path.isfile(full) or os.path.getsize(full) == 0:
-            return "real_run evidence %s is missing or empty" % path
-        # committed media from before PR uploads stays valid
-        if dae_evidence.is_pr_media(full, manifest) and not _tracked(root, str(path)):
-            return ("real_run evidence %s is PR media: run dae_evidence.py upload and cite "
-                    "its url + sha256" % path)
-    return None
-
-
-_GITHUB = r"https://(github\.com|[\w-]+\.ghe\.com)/"
-
-
-def _uploaded_gap(entry, comment):
-    """None if a PR-media entry carries a GitHub URL, a sha256 and a size, in a PR comment."""
-    url, size = str(entry.get("url")), entry.get("bytes")
-    if not re.match(_GITHUB + r"(user-attachments/assets/|[^/]+/[^/]+/releases/download/)[\w.-]", url):
-        return "real_run evidence url %s is not a GitHub attachment or release asset" % url
-    if not re.fullmatch(r"[0-9a-f]{64}", str(entry.get("sha256"))):
-        return "real_run evidence %s has no sha256" % url
-    if not isinstance(size, int) or size <= 0:
-        return "real_run evidence %s is empty (bytes)" % url
-    if not re.match(_GITHUB + r"[^/]+/[^/]+/pull/\d+#issuecomment-\d+$", str(comment)):
-        return "real_run.pr_comment must be the URL of the PR comment carrying the evidence"
-    return None
-
-
-def _tracked(root, path):
-    return subprocess.run(["git", "-C", root, "ls-files", "--error-unmatch", "--", path],
-                          capture_output=True).returncode == 0
-
-
-def _compacted_bytes(feature_dir, path):
-    """Size history.yml recorded for an evidence path (or URL) compaction removed; 0 if none."""
-    for e in dae_resolve.read_history(feature_dir)[0].get("evidence") or []:
-        if os.path.normpath(path) == e.get("path") or path == e.get("url"):
-            return e.get("bytes") or 0
-    return 0
+    ctx = dae_evidence.context(feature_dir, [rr])
+    return next(filter(None, (dae_evidence.entry_gap(ctx, e, rr.get("pr_comment"))
+                              for e in evidence)), None)
 
 
 def _is_num(v):

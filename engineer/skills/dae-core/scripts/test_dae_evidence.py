@@ -9,6 +9,7 @@ import dae_evidence as de
 import dae_handoff as dh
 import dae_resolve
 import test_dae_handoff
+from test_dae_compact import git
 
 SHOT = "features/001-a/evidence/shot.png"
 PR = "https://github.com/o/r/pull/1#issuecomment-9"
@@ -18,8 +19,13 @@ class FakeGh:
     """Just enough of `gh` for upload(): one comment, one release."""
     def __init__(self):
         self.body, self.assets = "", []
+        self.fail, self.old = None, False
 
     def __call__(self, root, *args):
+        if args[:2] == self.fail:
+            raise ValueError("gh %s %s failed" % args[:2])
+        if args[:3] == ("pr", "comment", "--help"):
+            return "" if self.old else "  --attach file"
         if args[:2] == ("pr", "comment"):
             self.body = args[args.index("--body") + 1] + "".join(
                 "\n\nhttps://github.com/user-attachments/assets/a%d" % i
@@ -41,11 +47,14 @@ class EvidenceTest(unittest.TestCase):
     _project, _write = test_dae_handoff.RealRunGateTests._project, test_dae_handoff.RealRunGateTests._write
 
     def _media(self):
-        fdir = self._project()
+        fdir = self._project(created=de.MEDIA_CUTOFF)
         for name, data in (("shot.png", b"png"), ("big.log", b"x" * 300 * 1024)):
             with open(os.path.join(fdir, "evidence", name), "wb") as f:
                 f.write(data)
-        return fdir, os.path.dirname(os.path.dirname(fdir))
+        root = os.path.dirname(os.path.dirname(fdir))
+        git(root, "init", "-q")
+        git(root, "remote", "add", "origin", "git@github.com:o/r.git")
+        return fdir, root
 
     def test_upload_block_passes_gate_and_survives_compaction(self):
         fdir, root = self._media()
@@ -55,10 +64,10 @@ class EvidenceTest(unittest.TestCase):
         self.assertIn("features/001-a/evidence/run.txt", block)
         self.assertIn("/releases/download/dae-evidence/", block)
         self.assertIn("| download | sha256 |", gh.body)
-        self.assertFalse(os.path.exists(os.path.join(fdir, "evidence", "big.log")))
-        subprocess.run(["git", "init", "-q", root], check=True)
-        ignored = subprocess.run(["git", "-C", root, "check-ignore", "-q", SHOT])
-        self.assertEqual(ignored.returncode, 0)
+        for path in (SHOT, "features/001-a/evidence/big.log"):
+            git(root, "check-ignore", "-q", path)
+        with mock.patch.object(de, "_gh", gh):  # a re-run lists everything again
+            self.assertIn("big.log", de.upload(fdir))
 
         self._write(fdir, block + "\n")
         self.assertTrue(dh.gate(fdir, 7)[0], dh.gate(fdir, 7)[1])
@@ -82,12 +91,69 @@ class EvidenceTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "symlink"):
             de.upload(fdir)
 
+    def _done(self, fdir):
+        with open(os.path.join(fdir, "feature.md"), "w") as f:
+            f.write("---\nslug: 001-a\ncreated: 2026-12-22\nstatus: done\n---\n")
+
+    def test_compaction_never_launders_unuploaded_media(self):
+        for cited in (SHOT, "features/001-a/evidence/run.txt",
+                      {"sha256": "0" * 64, "bytes": 3}):  # uncited media; a dict with no url
+            fdir, root = self._media()
+            entry = cited if isinstance(cited, str) else "url: null\n      sha256: x"
+            self._write(fdir, "real_run:\n  skill: verify-web\n  evidence:\n    - %s\n" % entry)
+            self._done(fdir)
+            with self.assertRaisesRegex(ValueError, "refusing to compact"):
+                dae_compact.compact(fdir)
+            self.assertTrue(os.path.isfile(os.path.join(root, SHOT)))
+            # run.txt is real evidence by itself; the uncited media still blocks compaction
+            self.assertEqual(dh.gate(fdir, 7)[0], cited == "features/001-a/evidence/run.txt")
+
+    def test_staged_media_blocked_unless_old(self):
+        fdir, root = self._media()
+        self._write(fdir, "real_run:\n  skill: verify-web\n  evidence:\n    - %s\n" % SHOT)
+        self._done(fdir)
+        git(root, "add", "-f", SHOT)
+        self.assertIn("PR media", dh.gate(fdir, 7)[1])
+        git(root, "commit", "-qm", "on master already")
+        self.assertTrue(dh.gate(fdir, 7)[0])
+
+    def test_upload_failures_delete_and_release_nothing(self):
+        for fail, old, message in ((("pr", "view"), False, "pr view"), (None, True, "2.99"),
+                                   (("pr", "comment"), False, "pr comment")):
+            fdir, _ = self._media()
+            gh = FakeGh()
+            gh.fail, gh.old = fail, old
+            with mock.patch.object(de, "_gh", gh), self.assertRaisesRegex(ValueError, message):
+                de.upload(fdir)
+            if message != "pr comment":
+                self.assertEqual(gh.assets, [], message)
+            self.assertTrue(os.path.isfile(os.path.join(fdir, "evidence", "big.log")))
+
+    def test_dotfiles_skipped_ignore_idempotent_bad_limit(self):
+        fdir, root = self._media()
+        with open(os.path.join(fdir, "evidence", ".DS_Store"), "wb"):
+            pass
+        with mock.patch.object(de, "_gh", FakeGh()):
+            self.assertNotIn(".DS_Store", de.upload(fdir))
+        with open(os.path.join(root, ".gitignore")) as f:
+            once = f.read()
+        de.ignore(root)
+        with open(os.path.join(root, ".gitignore")) as f:
+            self.assertEqual(f.read(), once)
+        for bad in (True, 1.5, 0, -1, "9"):
+            self.assertEqual(de._limit({"evidence": {"max_inline_kb": bad}}), 200 * 1024, bad)
+            self.assertTrue(any("max_inline_kb" in e for e in dae_resolve.validate_manifest(
+                {"evidence": {"max_inline_kb": bad}})[0]), bad)
+
     def test_local_media_and_bad_entries_blocked(self):
         ok_url = "https://github.com/user-attachments/assets/a0"
         good = {"url": ok_url, "sha256": "0" * 64, "bytes": 3}
         cases = [("", SHOT)] + [(c, dict(good, **{k: v})) for c, k, v in (
             (PR, "url", "https://example.com/x.png"), (PR, "sha256", "abc"),
-            (PR, "bytes", 0), ("", "bytes", 3))]
+                                (PR, "bytes", 0), (PR, "bytes", True), ("", "bytes", 3),
+                    (PR.replace("o/r", "x/y"), "bytes", 3), (PR + "x", "bytes", 3),
+                    (PR, "url", ok_url + "?x=1"),
+                    (PR, "url", "https://github.com/x/y/releases/download/dae-evidence/a.log"))]
         for comment, entry in cases:
             fdir, _ = self._media()
             rec = {"real_run": {"skill": "verify-web", "pr_comment": comment, "evidence": [entry]}}

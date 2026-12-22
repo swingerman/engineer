@@ -97,6 +97,10 @@ refuses images over 10 MB and, on a free plan, videos over 10 MB: record shorter
 or smaller. Uploads cannot be deleted through the API, so no secrets or personal
 data on screen. A file that must not leave the machine does not go in `evidence/`.
 
+`upload` deletes nothing and gitignores each oversized file, so it is safe to
+re-run. PR media cited by path fails CP7 and blocks compaction, unless the
+feature predates this rule or the same file was already on master.
+
 ## Handoff block (CP7 / fix verify)
 
 `upload` prints the block. Paste it and add `features:`.
