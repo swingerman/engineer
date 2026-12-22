@@ -161,6 +161,10 @@ def _tokenize(text):
     return out
 
 
+class _Quoted(str):
+    """A quoted scalar: text by intent, so never an unterminated flow value."""
+
+
 def _flow_map(inner):
     """`k: v, k: v` -> dict, or None when malformed (a value holding `:`, `{` or `[`),
     so the caller keeps the text and every reader fails closed on it."""
@@ -186,7 +190,7 @@ def _parse_scalar(s):
         if flow is not None:
             return flow
     if len(s) >= 2 and s[0] == s[-1] and s[0] in ('"', "'"):
-        return s[1:-1]
+        return _Quoted(s[1:-1])
     low = s.lower()
     if low in ('true', 'yes'):
         return True
@@ -311,7 +315,7 @@ _LEGACY_VERIFY = {"light", "standard", "heavy"}  # ponytail: drop with the warni
 def _unterminated(v):
     """The first scalar left as an unterminated flow list/map (read_manifest keeps it as text)."""
     if isinstance(v, str):
-        return v if v[:1] in "[{" else None
+        return v if v[:1] in "[{" and not isinstance(v, _Quoted) else None
     kids = v.values() if isinstance(v, dict) else v if isinstance(v, list) else ()
     return next((u for u in map(_unterminated, kids) if u), None)
 

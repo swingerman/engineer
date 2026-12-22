@@ -960,6 +960,38 @@ class TestFeatureFrontmatter(unittest.TestCase):
             self.assertEqual(fm, {})
             self.assertTrue(err.startswith("feature.md unreadable"), data)
 
+    def test_trailing_comment_after_a_flow_value_is_ignored(self):
+        lines = {
+            "child_features: []                    # Stripe SCA/3DS pulled in-scope \u2026": ("child_features", []),
+            "child_features: [010-booking-grpc-server]   # spun out per ADR-001 \u2026": ("child_features", ["010-booking-grpc-server"]),
+            "gate_profile: { front: bundled, verify: standard }   # size M default (was S: auto/heavy)":
+                ("gate_profile", {"front": "bundled", "verify": "standard"}),
+            "gate_profile: { front: auto, verify: standard, lane: full } # promoted from express \u2026":
+                ("gate_profile", {"front": "auto", "verify": "standard", "lane": "full"}),
+        }
+        for line, (key, want) in lines.items():
+            fm, err = self.fm(("---\nsize: M\n%s\n---\n" % line).encode())
+            self.assertIsNone(err, line)
+            self.assertEqual(fm[key], want, line)
+            self.assertEqual(self.fm(("---\nsize: M\n%s\n---\n" % line.split("#")[0]).encode()), (fm, None))
+        with tempfile.TemporaryDirectory() as d:
+            open(os.path.join(d, "feature.md"), "w").write(
+                "---\nsize: M\ngate_profile: { front: auto, verify: standard, lane: full } # promoted\n---\n")
+            got = dr.gate_profile(d)
+            self.assertEqual((got.verify, got.lane, got.front), ("human", "full", "auto"))
+            self.assertEqual(len(got.warnings), 1)
+
+    def test_hash_inside_quotes_is_not_a_comment(self):
+        fm, err = self.fm(b'---\ntitle: "a # b"   # real comment\ngate_profile: {lane: express}\n---\n')
+        self.assertIsNone(err)
+        self.assertEqual(fm["title"], "a # b")
+
+    def test_flow_precision(self):
+        self.assertEqual(self.fm(b"---\ntags: [a, b]\n---\n"), ({"tags": ["a", "b"]}, None))
+        self.assertEqual(self.fm(b'---\ntitle: "[WIP] foo"\n---\n'), ({"title": "[WIP] foo"}, None))
+        self.assertEqual(self.fm(b"---\ntitle: '{x'\n---\n")[1], None)
+        self.assertIn("unreadable", self.fm(b"---\ntitle: [WIP] foo\n---\n")[1])  # invalid YAML
+
     def test_readable_and_missing(self):
         self.assertEqual(self.fm(b"---\nsize: M\ngate_profile: {lane: full}\n---\n"),
                          ({"size": "M", "gate_profile": {"lane": "full"}}, None))
