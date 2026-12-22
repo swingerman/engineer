@@ -8,8 +8,8 @@ pipeline/, formal/, tla/ (executable, re-runnable) and every other file stay.
 Refuses unless the feature is `status: done` (fix: `closed`): in-flight work needs
 its sidecars. dae_ship.py sets done first, then calls this.
 
-Of each handoff's body, the sections under a KEEP_HEADINGS heading are kept verbatim
-(findings and decisions); narration is dropped. No such heading = the whole body is kept.
+Each handoff's body is kept verbatim minus its procedural narration (DROP_HEADINGS:
+"What I did" and the like). A heading that is not listed is kept.
 
 history.yml is JSON, which is valid YAML: no emitter, and it reads back exactly.
 Readers go through dae_resolve (read_history, handoff_rows, read_ledger).
@@ -35,18 +35,18 @@ SIDECAR_DIRS = ("handoffs", "evidence")
 SIDECAR_FILES = ("run-graph.yml", "session-log.md", "mutation-budget.json")
 KEPT = ("feature.md", "acs.md", "spec.md", "plan.md", "progress.md", "history.yml",
         "pipeline", "formal", "tla")
-# THE list of handoff body headings that carry rationale worth keeping
-KEEP_HEADINGS = re.compile(
-    r"\b(findings?|decisions?|human action needed|recommended next( steps?)?|residuals?|risks?|gaps?|why"
-    r"|open questions?|not checked|not done|graph did not expect|not expected by the graph)\b",
-    re.IGNORECASE)
+# THE list of handoff body headings that are procedural narration. Everything else is kept.
+DROP_HEADINGS = re.compile(
+    r"(what i (did|ran)|artifacts( produced)?|tracker update|steps taken|commands( run)?"
+    r"|process|session log|timeline)\s*(\(.*\))?\s*:?[\s#]*", re.IGNORECASE)
 
 
 def kept_body(body):
-    """The KEEP_HEADINGS sections of a handoff body, byte for byte, each with its subsections.
-    No match = the whole body: never drop rationale we cannot classify.
-    ponytail: ATX (#) headings only; a setext heading is not seen."""
-    out, keep, fence = [], 0, None  # keep: level of the open kept section, 0 = none
+    """The handoff body minus its DROP_HEADINGS sections; every other line byte for byte.
+    A section ends at the next heading of any level, so a subsection under narration is judged
+    by its own heading: rationale is never dropped for a heading nobody listed.
+    ponytail: ATX (#) headings only; a setext heading under narration goes with it."""
+    out, drop, fence = [], False, None
     for line in body.splitlines(keepends=True):
         mark = re.match(r"\s*(```+|~~~+)", line)
         if mark:
@@ -54,16 +54,12 @@ def kept_body(body):
                 fence = mark.group(1)
             elif mark.group(1).startswith(fence):
                 fence = None
-        head = None if fence or mark else re.match(r" {0,3}(#{1,6})\s+(.*)", line)
+        head = None if fence or mark else re.match(r" {0,3}#{1,6}\s+(.*)", line)
         if head:
-            level = len(head.group(1))
-            if keep and level <= keep:
-                keep = 0
-            if not keep and KEEP_HEADINGS.search(head.group(2)):
-                keep = level
-        if keep:
+            drop = bool(DROP_HEADINGS.fullmatch(head.group(1).strip()))
+        if not drop:
             out.append(line)
-    return "".join(out) or body
+    return "".join(out)
 
 
 def pending(target):

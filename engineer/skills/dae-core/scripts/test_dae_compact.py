@@ -194,24 +194,23 @@ class RoundTrip(unittest.TestCase):
         self.assertEqual(row["frontmatter"], dae_resolve.extract_frontmatter(text))
         self.assertEqual(snapshot(self.root, self.d), before)
 
-    def test_kept_body_sections_are_byte_identical(self):
+    def test_only_narration_is_dropped_the_rest_is_byte_identical(self):
         # headings trimmed from decarchy 125's verify handoff
-        kept = ("## Defects / gaps (not fixed)\r\n1. staging checks only batch rows — `a → b`\r\n"
-                "### detail\r\n```sh\r\n# not a heading\r\n```\r\n",
-                "## Open DECISION for the back gate\nclarify AC-8  \n")
-        nested = "### Findings\nnone blocking\n"
-        text = ("---\ncheckpoint: 7\nstatus: complete\n---\n# CP7 verify\n\n" + kept[0]
-                + "## Commands\nran them\n" + nested + "## AC walk\nall met\n" + kept[1])
-        narration = "\n# Notes\n\n## What I did\nchose X because Y\n"
-        for name, body in (("a.md", text), ("b.md", "---\nstatus: complete\n---\n" + narration)):
-            with open(os.path.join(self.d, "handoffs", name), "wb") as f:
-                f.write(body.encode())
+        head = "# CP7 verify\r\n\r\npreamble — `a → b`  \r\n"
+        narration = ("## Commands (all run in this worktree)\n- `npm test`\n```sh\n# not a heading\n```\n",
+                     "## What I did\nread the code\n")
+        defects = "## Defects / gaps (not fixed)\r\n1. staging checks only batch rows\r\n"
+        nested = "### A heading nobody listed\nchose X because Y\n"
+        lookalike = "## Decisions in the process\nkept\n## What I did not do\nAC-11 by hand\n"
+        text = ("---\ncheckpoint: 7\nstatus: complete\n---\n" + head + narration[0] + defects
+                + narration[1] + nested + lookalike)
+        with open(os.path.join(self.d, "handoffs", "a.md"), "wb") as f:
+            f.write(text.encode())
         dae_compact.compact(self.d)
         write(os.path.join(self.d, "session-log.md"), "x")
-        dae_compact.compact(self.d)  # a second pass keeps them as they are
+        dae_compact.compact(self.d)  # a second pass keeps it as it is
         rows = {r["file"]: r["body"] for r in dae_resolve.read_history(self.d)[0]["handoffs"]}
-        self.assertEqual(rows["a.md"], kept[0] + nested + kept[1])
-        self.assertEqual(rows["b.md"], narration)
+        self.assertEqual(rows["a.md"], head + defects + nested + lookalike)
 
     def test_refuses_in_flight(self):
         fm = os.path.join(self.d, "feature.md")
