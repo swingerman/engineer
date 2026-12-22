@@ -29,6 +29,7 @@ import re
 import sys
 
 import dae_compact
+import dae_evidence
 import dae_handoff
 import dae_resolve
 import dae_reconcile
@@ -63,6 +64,9 @@ def ship(feature_dir):
         ok, msg = dae_handoff.gate(feature_dir, through=cp)
         if not ok:
             raise ShipRefused("refusing done: %s" % msg)
+    why = dae_evidence.compaction_gap(feature_dir)[0]  # before any write, not halfway through
+    if why:
+        raise ShipRefused("refusing done: %s" % why)
     full = not dae_handoff.is_express(feature_dir)
 
     written = []

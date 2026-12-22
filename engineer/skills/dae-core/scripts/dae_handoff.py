@@ -13,7 +13,6 @@ Usage:
                                              latest-complete checkpoint, gaps,
                                              and last handoff (project-wide)
 """
-import datetime
 import json
 import os
 import re
@@ -21,6 +20,7 @@ import subprocess
 import sys
 
 import dae_advise
+import dae_evidence
 import dae_resolve
 
 # Checkpoints 0 (Onboard) and 1.5 (Ready) are human/feature-init gated — they
@@ -37,15 +37,7 @@ REAL_RUN_CUTOFF = "2026-10-20"
 HARDEN_CUTOFF = "2026-12-21"
 
 
-def before_cutoff(stamp, cutoff):
-    """True only for a valid YYYY-MM-DD (first 10 chars of `stamp`) earlier than `cutoff`.
-    Missing or malformed is NOT before: fail closed, the full rules apply."""
-    day = str(stamp or "")[:10]
-    try:
-        datetime.datetime.strptime(day, "%Y-%m-%d")
-    except ValueError:
-        return False
-    return len(day) == 10 and day < cutoff
+before_cutoff = dae_resolve.before_cutoff
 
 
 def _num(val):
@@ -139,9 +131,11 @@ def real_run_gap(feature_dir, rec):
     """None if this CP7 handoff cites real-app evidence, else the reason it doesn't.
 
     On an onboarded project CP7 must show the real app running: the handoff's
-    `real_run: {skill, evidence: [paths]}` names the manifest's `verify_app`
-    skill, and every evidence path (relative to the methodology root) exists
-    and is non-empty. `verify_app: none` is the explicit, reviewable opt-out.
+    `real_run: {skill, pr_comment, evidence: [...]}` names the manifest's
+    `verify_app` skill. A string entry is a path (relative to the methodology
+    root) that exists and is non-empty. PR media (dae_evidence.py) is a
+    {url, sha256, bytes} entry instead, next to the `pr_comment` that carries
+    it. dae_evidence.entry_gap decides. `verify_app: none` is the explicit, reviewable opt-out.
     No manifest -> not onboarded -> no requirement.
     """
     root, manifest_path = dae_resolve.find_methodology_root(feature_dir)
@@ -162,28 +156,12 @@ def real_run_gap(feature_dir, rec):
     rr = rec["real_run"] or {}
     if rr.get("skill") != app:
         return "CP7 handoff has no real_run block citing skill %s" % app
-    evidence = rr.get("evidence")
-    if isinstance(evidence, str):
-        evidence = [evidence]
+    evidence = dae_evidence.entries(rr)
     if not evidence:
         return "real_run.evidence is empty -- capture evidence by running the real app"
-    for path in evidence:
-        full = os.path.join(root, str(path))
-        if not os.path.exists(full) and _compacted_bytes(feature_dir, str(path)):
-            continue
-        # ponytail: existence + non-empty only; a captured-after-CP5 timestamp
-        # check would need git history, since checkout resets mtimes.
-        if not os.path.isfile(full) or os.path.getsize(full) == 0:
-            return "real_run evidence %s is missing or empty" % path
-    return None
-
-
-def _compacted_bytes(feature_dir, path):
-    """Size history.yml recorded for an evidence path (or URL) compaction removed; 0 if none."""
-    for e in dae_resolve.read_history(feature_dir)[0].get("evidence") or []:
-        if os.path.normpath(path) == e.get("path") or path == e.get("url"):
-            return e.get("bytes") or 0
-    return 0
+    ctx = dae_evidence.context(feature_dir, [rr])
+    return next(filter(None, (dae_evidence.entry_gap(ctx, e, rr.get("pr_comment"))
+                              for e in evidence)), None)
 
 
 def _is_num(v):

@@ -10,8 +10,8 @@ it works.
 `manifest.verify_app`. CP7 (`arch-check`, run by the `verifier` agent) and the
 verify step of `/engineer-fix` call it. `dae_handoff.py` will not count a CP7
 handoff as complete unless it has a `real_run` block that names this skill and
-points at evidence files that exist and are non-empty. `harden`'s entry gate and
-`dae_mergeready` both check this.
+points at real evidence: non-empty files, or PR media by URL and sha256.
+`harden`'s entry gate and `dae_mergeready` both check this.
 
 **Rollout.** The block applies to features whose `feature.md` `created:` date
 is on or after `REAL_RUN_CUTOFF` in `dae_handoff.py`. Older features, and
@@ -53,10 +53,12 @@ unhealthy app.>
 (Claude in Chrome / Playwright). Give one worked example per surface kind.>
 
 ## Evidence
-Write everything to `features/<slug>/evidence/` (for fix: `<fix-dir>/evidence/`),
-which is committed with the feature:
+Write everything to `features/<slug>/evidence/` (for fix: `<fix-dir>/evidence/`).
+This is the upload path: media there is gitignored and goes into the PR, never
+into git.
 - `run-<timestamp>.log`: the commands that ran and their real output
-- <per surface: HTTP response bodies, CLI stdout, screenshots (.png)>
+- <per surface: HTTP response bodies, CLI stdout>
+- <for a UI: screenshots (.png) and a screen recording (.mp4 or .webm)>
 A file that would be empty means the run failed. Don't write it.
 
 ## Cleanup
@@ -77,14 +79,42 @@ Evidence goes to `.engineer/evidence/onboard/`. A failed proof run means
 onboard is not done: fix the skill and run it again. Emit
 `status: interrupted` if you cannot fix it.
 
+## Evidence media lives in the PR
+
+The caller of this skill (CP7, fix verify) runs two commands around it:
+
+```
+python3 ${DAE_CORE}/scripts/dae_evidence.py ignore                        # before the run
+python3 ${DAE_CORE}/scripts/dae_evidence.py upload features/NNN-<slug>    # after it
+```
+
+PR media is any png, jpg, jpeg, gif, webp, mp4, webm or mov, and any file over
+`evidence.max_inline_kb` (manifest, default 200). `upload` needs an open PR for
+the branch (`gh pr create --draft --fill`) and gh 2.99 or newer. It posts one
+comment: images and videos show inline and download from the table under them.
+An oversized text file becomes an asset of the `dae-evidence` prerelease. GitHub
+refuses images over 10 MB and, on a free plan, videos over 10 MB: record shorter
+or smaller. Uploads cannot be deleted through the API, so no secrets or personal
+data on screen. A file that must not leave the machine does not go in `evidence/`.
+
+`upload` deletes nothing and gitignores each oversized file, so it is safe to
+re-run. PR media cited by path fails CP7 and blocks compaction, unless the
+feature predates this rule or the same file was already on master.
+
 ## Handoff block (CP7 / fix verify)
+
+`upload` prints the block. Paste it and add `features:`.
 
 ```yaml
 real_run:
   skill: verify-<app>                   # must equal manifest.verify_app
   features: [<feature-map rows driven>]
-  evidence:                             # paths relative to methodology root
-    - features/NNN-<slug>/evidence/run-<ts>.log
+  pr_comment: https://github.com/<owner>/<repo>/pull/<n>#issuecomment-<id>
+  evidence:
+    - features/NNN-<slug>/evidence/run-<ts>.log     # small text: path from methodology root
+    - url: https://github.com/user-attachments/assets/<id>    # PR media: URL + hash
+      sha256: "<64 hex>"
+      bytes: 15258
 ```
 
 The CP7 criterion "feature works in the real app" is `verified_by: tool`, and

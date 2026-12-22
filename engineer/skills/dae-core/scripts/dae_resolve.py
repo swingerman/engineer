@@ -32,6 +32,7 @@ Exit codes:
 """
 
 import fnmatch
+import datetime
 import json
 import os
 import re
@@ -366,6 +367,17 @@ def read_history(target):
     return data, None
 
 
+def before_cutoff(stamp, cutoff):
+    """True only for a valid YYYY-MM-DD (first 10 chars of `stamp`) earlier than `cutoff`.
+    Missing or malformed is NOT before: fail closed, the full rules apply."""
+    day = str(stamp or "")[:10]
+    try:
+        datetime.datetime.strptime(day, "%Y-%m-%d")
+    except ValueError:
+        return False
+    return len(day) == 10 and day < cutoff
+
+
 def handoff_rows(feature_dir):
     """Every handoff, by name: history.yml rows overlaid with the handoffs/*.md still on disk.
 
@@ -656,6 +668,11 @@ def validate_manifest(manifest):
     # Quality thresholds in range
     for key in ("crap_max", "coverage_min", "mutation_score_min"):
         _check_range(errors, manifest, "quality_thresholds", key, 0, 100)
+    evidence = manifest.get("evidence")
+    if isinstance(evidence, dict) and "max_inline_kb" in evidence:
+        kb = evidence["max_inline_kb"]
+        if type(kb) is not int or kb <= 0:
+            errors.append("evidence.max_inline_kb = %r -- must be a positive int" % (kb,))
 
     # Verification independence implies the verifier role
     verification = manifest.get("verification")

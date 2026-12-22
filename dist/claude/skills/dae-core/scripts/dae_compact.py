@@ -6,7 +6,8 @@ mutation-budget.json only serve in-flight gates. This writes history.yml (one ro
 handoff, a sha256 per deleted or cited evidence file) and then deletes them.
 pipeline/, formal/, tla/ (executable, re-runnable) and every other file stay.
 Refuses unless the feature is `status: done` (fix: `closed`): in-flight work needs
-its sidecars. dae_ship.py sets done first, then calls this.
+its sidecars. Also refuses, before deleting anything, when PR media was never
+uploaded (dae_evidence.compaction_gap): that would destroy the only copy. dae_ship.py sets done first, then calls this.
 
 Each handoff's body is kept verbatim minus its procedural narration (DROP_HEADINGS:
 "What I did" and the like). A heading that is not listed is kept.
@@ -28,6 +29,7 @@ import re
 import shutil
 import sys
 
+import dae_evidence
 import dae_mutbudget
 import dae_resolve
 
@@ -123,6 +125,9 @@ def compact(target):
         if n not in KEPT and os.path.join(target, n) not in doomed]}
     if not doomed:
         return out
+    why, uploaded = (None, {}) if fix else dae_evidence.compaction_gap(target)
+    if why:
+        raise ValueError("refusing to compact: %s" % why)
 
     old, err = dae_resolve.read_history(target)
     if err:
@@ -137,11 +142,21 @@ def compact(target):
             row = _evidence_row(path, root)
             evidence[row["path"]] = row
     for r in [] if fix else dae_resolve.handoff_rows(target):
-        for cited in _cited(r["data"]):  # may live outside the dir and be compacted away later
-            full = os.path.join(root, cited)
+        for cited in dae_evidence.entries((r["data"] or {}).get("real_run")):
+            if isinstance(cited, dict):  # PR media: the URL and hash are all git keeps
+                evidence[cited["url"]] = {"path": None, "url": cited["url"],
+                                          "sha256": cited["sha256"], "bytes": cited["bytes"]}
+                continue
+            full = os.path.join(root, cited)  # may live outside the dir and be compacted away later
             if os.path.isfile(full):
                 row = _evidence_row(full, root)
                 evidence[row["path"]] = row
+    local = {e["sha256"] for e in evidence.values() if e.get("path")}
+    for key, e in list(evidence.items()):
+        if not e.get("path") and e.get("sha256") in local:
+            del evidence[key]  # the path row below carries the url
+        elif not e.get("url") and e.get("sha256") in uploaded:
+            e["url"] = uploaded[e["sha256"]]
 
     history = {**old, "version": 1, "handoffs": rows,
                "evidence": [evidence[k] for k in sorted(evidence)]}
@@ -159,12 +174,6 @@ def compact(target):
         else:
             os.remove(path)
     return out
-
-
-def _cited(frontmatter):
-    rr = (frontmatter or {}).get("real_run")
-    ev = rr.get("evidence") if isinstance(rr, dict) else None
-    return [ev] if isinstance(ev, str) else [str(p) for p in ev or []]
 
 
 def main(argv):

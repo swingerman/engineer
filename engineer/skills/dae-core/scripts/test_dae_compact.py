@@ -67,6 +67,8 @@ def project(root):
     ev = REL + "/evidence/"
     write(os.path.join(root, ev, "shots-after.log"), "Engine 1 is blocked\n")
     write(os.path.join(root, ev, "after-light.png"), "png")
+    git(root, "add", "--", ev)  # media committed before PR uploads stays valid evidence
+    git(root, "commit", "-qm", "evidence")
     rows = "".join("      - tool: %s\n        verdict: %s\n        selected: %s\n" % r for r in (
         ("introversion", "skip", "false"), ("mutation", "consider", "true"),
         ("tlaplus", "skip", "false"), ("lean", "skip", "false")))

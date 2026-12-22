@@ -284,7 +284,7 @@ pipeline and on the roadmap.
 
 ## What's in the plugin
 
-One plugin, `engineer` (0.50.0), three parts:
+One plugin, `engineer` (0.51.0), three parts:
 
 | Part | What |
 |---|---|
@@ -498,7 +498,7 @@ regardless.
 
 DAE has no telemetry and no server. Nothing is sent anywhere by the plugin itself.
 
-- **Skills and scripts** run with your agent's permissions. The `dae_*.py` scripts are stdlib-only Python that works on the project directory (`features/`, `.engineer/`, your source) and make no network calls except `dae_infra.py`, which probes the health URLs *you* declare in `.engineer/manifest.yml`.
+- **Skills and scripts** run with your agent's permissions. The `dae_*.py` scripts are stdlib-only Python that works on the project directory (`features/`, `.engineer/`, your source) and make no network calls except `dae_infra.py`, which probes the health URLs *you* declare in `.engineer/manifest.yml`, and `dae_evidence.py`, which uploads real-run screenshots, videos and oversized logs to your PR with your `gh` login (`dae_mergeready.py` also reads your PR through `gh`).
 - **TLA+ (`tlaplus`)** downloads one pinned `tla2tools.jar` (v1.7.4) from the TLA+ GitHub releases on first use, into `~/.tla2tools/`, and refuses to run it unless its SHA-256 matches.
 - **Trackers** (Jira, GitHub, Notion, ...) are reached only through the MCP server or CLI you configure, with your credentials. DAE stores none.
 - **Claude Code mods** (`engineer/hooks/register.tsx`): handoff validation and sync after a handoff write, deny guards (frontier model on a loop, uncapped loop, merge without your OK, verifier editing code), a status band and `/dae` pane. The **cost ledger** keeps per-role token and time totals in the mod's local state, readable through the `cost_ledger` tool; DAE never sends it anywhere. Two soft-reminder shell hooks (`hooks/scripts/*.sh`) print a message when `specs/` exists; they read the edited path and nothing else.
