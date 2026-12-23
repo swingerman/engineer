@@ -1,5 +1,7 @@
+import hashlib
 import json
 import os
+import shutil
 import subprocess
 import unittest
 from unittest import mock
@@ -115,7 +117,72 @@ class EvidenceTest(unittest.TestCase):
         git(root, "add", "-f", SHOT)
         self.assertIn("PR media", dh.gate(fdir, 7)[1])
         git(root, "commit", "-qm", "on master already")
+        git(root, "update-ref", "refs/remotes/origin/master", "HEAD")
         self.assertTrue(dh.gate(fdir, 7)[0])
+
+    def _cited(self, entry="    - %s\n" % SHOT, comment=""):
+        fdir, root = self._media()
+        self._write(fdir, "real_run:\n  skill: verify-web\n%s  evidence:\n%s" % (comment, entry))
+        return fdir, root
+
+    def _commit(self, root, *paths):
+        git(root, "add", "-f", *paths or ["features/001-a/feature.md"])
+        git(root, "commit", "-qm", "c")
+
+    def test_only_readable_frontmatter_without_created_is_legacy(self):
+        for head in ("---\ncreated: 2026-12-22\n", "---\nslug: a\n", "---\ncreated:\n---\n",
+                     "---\ncreated: ~\n---\n", "---\ncreated: null\n---\n",
+                     "---\ncreated: 12/22/2026\n---\n", "---\ncreated: [2026\n---\n", "# a\n", "",
+                     "---\nslug: a\nCreated: 2026-01-01\n---\n", '---\nslug: a\n"created": 2026-01-01\n---\n'):
+            fdir, _ = self._cited()
+            with open(os.path.join(fdir, "feature.md"), "w") as f:
+                f.write(head)
+            self.assertFalse(dh.gate(fdir, 7)[0], repr(head))
+        with open(os.path.join(fdir, "feature.md"), "w") as f:
+            f.write("---\nslug: 001-a\n---\n")
+        self.assertTrue(dh.gate(fdir, 7)[0])
+
+    def test_compaction_checks_every_media_file_it_deletes(self):
+        for rel in ("evidence/.shot.png", "handoffs/shot.png", "run.visual-check.png",
+                    "x.visual-check/shot.png"):
+            fdir, _ = self._cited("    - features/001-a/evidence/run.txt\n")
+            os.remove(os.path.join(fdir, "evidence", "shot.png"))
+            os.remove(os.path.join(fdir, "evidence", "big.log"))
+            path = os.path.join(fdir, rel)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "wb") as f:
+                f.write(b"png")
+            self._done(fdir)
+            with self.assertRaisesRegex(ValueError, "refusing to compact", msg=rel):
+                dae_compact.compact(fdir)
+            self.assertTrue(os.path.isfile(path), rel)
+
+    def test_no_origin_ref_fails_closed(self):
+        fdir, root = self._cited()
+        self._commit(root, SHOT)  # local master only: merge-base would be HEAD
+        self.assertIn("PR media", dh.gate(fdir, 7)[1])
+
+    def test_media_committed_or_changed_on_the_branch_blocked(self):
+        for on_master in (False, True):
+            fdir, root = self._cited()
+            self._commit(root, *([SHOT] if on_master else []))
+            git(root, "update-ref", "refs/remotes/origin/master", "HEAD")
+            git(root, "checkout", "-qb", "feature")
+            if on_master:
+                with open(os.path.join(root, SHOT), "wb") as f:
+                    f.write(b"changed")
+            self._commit(root, SHOT)
+            self.assertIn("PR media", dh.gate(fdir, 7)[1], on_master)
+
+    def test_uploaded_media_also_tracked_in_git_blocked(self):
+        url = "https://github.com/user-attachments/assets/a0"
+        sha = hashlib.sha256(b"png").hexdigest()
+        entry = "    - url: %s\n      sha256: \"%s\"\n      bytes: 3\n" % (url, sha)
+        for cited in (entry, entry.replace("bytes: 3", "bytes: 4")):
+            fdir, root = self._cited(cited, "  pr_comment: %s\n" % PR)
+            self.assertTrue(dh.gate(fdir, 7)[0], dh.gate(fdir, 7)[1])
+            git(root, "add", "-f", SHOT)
+            self.assertIn("tracked in git", dh.gate(fdir, 7)[1])
 
     def test_upload_failures_delete_and_release_nothing(self):
         for fail, old, message in ((("pr", "view"), False, "pr view"), (None, True, "2.99"),
@@ -158,6 +225,108 @@ class EvidenceTest(unittest.TestCase):
             fdir, _ = self._media()
             rec = {"real_run": {"skill": "verify-web", "pr_comment": comment, "evidence": [entry]}}
             self.assertIsNotNone(dh.real_run_gap(fdir, rec), entry)
+
+    def _url_row(self, root, fdir):
+        with open(os.path.join(fdir, "history.yml"), "w") as f:
+            json.dump({"evidence": [{"path": SHOT, "bytes": 3, "sha256": hashlib.sha256(b"png").hexdigest(),
+                                     "url": "https://github.com/user-attachments/assets/a0"}]}, f)
+
+    def test_path_entry_with_uploaded_bytes_also_tracked_blocked(self):
+        for gone in (False, True):
+            fdir, root = self._cited()
+            self._url_row(root, fdir)
+            self.assertTrue(dh.gate(fdir, 7)[0], dh.gate(fdir, 7)[1])
+            git(root, "add", "-f", SHOT)
+            if gone:
+                os.remove(os.path.join(root, SHOT))
+            self.assertIn("rm --cached -- " + SHOT, dh.gate(fdir, 7)[1], gone)
+
+    def test_local_branch_named_like_origin_does_not_count(self):
+        fdir, root = self._cited()
+        self._commit(root, SHOT)
+        git(root, "branch", "origin/master")
+        self.assertIn("PR media", dh.gate(fdir, 7)[1])
+
+    def test_whatever_blocks_compaction_upload_can_clear(self):
+        fdir, root = self._cited("    - features/001-a/evidence/run.txt\n")
+        big = "y" * 300 * 1024
+        for rel, data in (("evidence/.shot.png", "a"), ("handoffs/shot.png", "b"),
+                          ("run.visual-check.png", "c"), ("x.visual-check/shot.png", "d"),
+                          ("session-log.md", big), ("evidence/.trace.log", big)):
+            path = os.path.join(fdir, rel)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as f:
+                f.write(data)
+        self._done(fdir)
+        with self.assertRaisesRegex(ValueError, "dae_evidence.py upload "):
+            dae_compact.compact(fdir)
+        with mock.patch.object(de, "_gh", FakeGh()):
+            block = de.upload(fdir)
+        with open(os.path.join(fdir, "handoffs", "h9.md"), "w") as f:
+            f.write("---\n%s\n---\n" % block)
+        dae_compact.compact(fdir)
+        files = dae_resolve.read_history(fdir)[0]["files"]
+        self.assertEqual(sorted(files), ["features/001-a/evidence/.trace.log",
+                                         "features/001-a/session-log.md"])
+        self.assertEqual(files["features/001-a/session-log.md"], big)
+
+
+    def test_symlinked_sidecar_dir_never_walked(self):
+        for name in ("handoffs", "x.visual-check"):
+            fdir, root = self._media()
+            outside = os.path.join(root, "outside")
+            os.makedirs(outside)
+            with open(os.path.join(outside, "private.png"), "wb") as f:
+                f.write(b"secret")
+            if name == "handoffs":
+                os.rmdir(os.path.join(fdir, name))
+            os.symlink(outside, os.path.join(fdir, name))
+            self._done(fdir)
+            with mock.patch.object(de, "_gh", side_effect=AssertionError("uploaded")):
+                with self.assertRaisesRegex(ValueError, "symlink"):
+                    de.upload(fdir)
+            with self.assertRaisesRegex(ValueError, "symlink"):
+                dae_compact.compact(fdir)
+
+
+    def test_symlinked_sidecar_file_never_read(self):
+        for rel in ("run-graph.yml", "mutation-budget.json", "session-log.md", "handoffs/h1.md",
+                    "evidence/.link"):
+            fdir, root = self._media()
+            os.remove(os.path.join(fdir, "evidence", "shot.png"))
+            os.remove(os.path.join(fdir, "evidence", "big.log"))
+            outside = os.path.join(root, "private.txt")
+            with open(outside, "w") as f:
+                f.write("---\nskill: x\n---\nsecret\n")
+            os.symlink(outside, os.path.join(fdir, rel))
+            self._done(fdir)
+            with self.assertRaisesRegex(ValueError, "symlink", msg=rel):
+                dae_compact.compact(fdir)
+            self.assertFalse(os.path.exists(os.path.join(fdir, "history.yml")), rel)
+
+
+    def test_legacy_unuploaded_large_file_keeps_its_content(self):
+        fdir, _ = self._cited("    - features/001-a/evidence/run.txt\n")
+        with open(os.path.join(fdir, "feature.md"), "w") as f:
+            f.write("---\nslug: 001-a\ncreated: 2026-01-01\nstatus: done\n---\n")
+        dae_compact.compact(fdir)
+        files = dae_resolve.read_history(fdir)[0]["files"]
+        self.assertEqual(files["features/001-a/evidence/big.log"], "x" * 300 * 1024)
+
+    def test_cited_large_dotfile_can_be_cleared(self):
+        fdir, _ = self._cited("    - features/001-a/evidence/.trace.log\n")
+        dot = os.path.join(fdir, "evidence", ".trace.log")
+        with open(dot, "w") as f:
+            f.write("t" * 300 * 1024)
+        self._done(fdir)
+        self.assertIn("name without a leading dot", dh.gate(fdir, 7)[1])
+        shutil.copy(dot, os.path.join(fdir, "evidence", "trace.log"))
+        with mock.patch.object(de, "_gh", FakeGh()):
+            block = de.upload(fdir)
+        self._write(fdir, block + "\n")  # replaces the block that cited the dotfile
+        self.assertTrue(dh.gate(fdir, 7)[0], dh.gate(fdir, 7)[1])
+        dae_compact.compact(fdir)
+
 
 if __name__ == "__main__":
     unittest.main()

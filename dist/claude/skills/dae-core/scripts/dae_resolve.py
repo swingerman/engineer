@@ -324,13 +324,17 @@ def _unterminated(v):
 def frontmatter_file(path):
     """(frontmatter dict, error | None) for a markdown file. Never raises: an unreadable file,
     a parse error (UnicodeDecodeError is a ValueError) or an unterminated flow value gives
-    ({}, "<name> unreadable: ..."). No frontmatter is ({}, None)."""
+    ({}, "<name> unreadable: ..."), as does an opening `---` fence that never closes. No
+    frontmatter is ({}, None)."""
     name = os.path.basename(path)
     try:
         with open(path, encoding="utf-8") as fh:
-            block = extract_frontmatter(fh.read())
+            text = fh.read()
+        block = extract_frontmatter(text)
     except (OSError, ValueError) as e:
         return {}, "%s unreadable: %s" % (name, e)
+    if block is None and text.lstrip("\ufeff").split("\n", 1)[0].strip() == "---":
+        return {}, "%s unreadable: unterminated frontmatter" % name
     return _parse_frontmatter(block, name)
 
 
@@ -442,6 +446,17 @@ def feature_frontmatter(feature_dir):
     if not feature_exists(feature_dir):
         return {}, None
     return frontmatter_file(os.path.join(feature_dir, "feature.md"))
+
+
+def feature_is_legacy(feature_dir, cutoff):
+    """True only when feature.md has readable frontmatter that either has no `created` key
+    (feature-init has written it since 0.35) or dates before `cutoff`. Unreadable, missing or
+    empty frontmatter and a blank or malformed `created:` are NOT legacy: the full rules apply.
+    The key is case-sensitive: `Created:` or `"created":` is a malformed key, not an absent one."""
+    fm, err = feature_frontmatter(feature_dir)
+    if err or not fm or any(k != "created" and k.strip("\"' ").lower() == "created" for k in fm):
+        return False
+    return "created" not in fm or before_cutoff(fm["created"], cutoff)
 
 
 class _Profile(dict):

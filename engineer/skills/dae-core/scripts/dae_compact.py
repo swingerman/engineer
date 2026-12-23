@@ -7,7 +7,10 @@ handoff, a sha256 per deleted or cited evidence file) and then deletes them.
 pipeline/, formal/, tla/ (executable, re-runnable) and every other file stay.
 Refuses unless the feature is `status: done` (fix: `closed`): in-flight work needs
 its sidecars. Also refuses, before deleting anything, when PR media was never
-uploaded (dae_evidence.compaction_gap): that would destroy the only copy. dae_ship.py sets done first, then calls this.
+uploaded (compaction_gap: everything in dae_evidence.media_to_publish passes
+dae_evidence.entry_gap): that would destroy the only copy. dae_ship.py sets done
+first, then calls this. A non-media file over evidence.max_inline_kb that was not
+uploaded keeps its content in history.yml (`files`).
 
 Each handoff's body is kept verbatim minus its procedural narration (DROP_HEADINGS:
 "What I did" and the like). A heading that is not listed is kept.
@@ -21,6 +24,7 @@ Usage:
   dae_compact.py <feature-dir | fix.md>
 Output: JSON {history, removed, other}. Exit 2 refused or bad target, 3 usage.
 """
+import base64
 import datetime
 import hashlib
 import json
@@ -33,8 +37,6 @@ import dae_evidence
 import dae_mutbudget
 import dae_resolve
 
-SIDECAR_DIRS = ("handoffs", "evidence")
-SIDECAR_FILES = ("run-graph.yml", "session-log.md", "mutation-budget.json")
 KEPT = ("feature.md", "acs.md", "spec.md", "plan.md", "progress.md", "history.yml",
         "pipeline", "formal", "tla")
 # THE list of handoff body headings that are procedural narration. Everything else is kept.
@@ -67,19 +69,21 @@ def kept_body(body):
     return body if fence else "".join(out)
 
 
-def pending(target):
-    """Sidecar paths compaction would delete. Empty = compacted."""
-    if os.path.isfile(target):
-        ledger = dae_mutbudget.ledger_path(target)
-        return [ledger] if os.path.isfile(ledger) else []
-    return [os.path.join(target, n) for n in sorted(os.listdir(target))
-            if n in SIDECAR_DIRS or n in SIDECAR_FILES or ".visual-check" in n]
+pending = dae_evidence.pending
 
 
-def _files(path):
-    if not os.path.isdir(path):
-        return [path]
-    return [os.path.join(r, f) for r, _, fs in os.walk(path) for f in fs]
+def compaction_gap(feature_dir):
+    """(why compaction must not delete anything yet | None, {sha256: url} of uploaded media)."""
+    runs = [r["data"]["real_run"] for r in dae_resolve.handoff_rows(feature_dir)
+            if r["data"] and isinstance(r["data"].get("real_run"), dict)]
+    ctx = dae_evidence.context(feature_dir, runs)
+    root = ctx["root"]
+    todo = [(e, rr.get("pr_comment")) for rr in runs for e in dae_evidence.entries(rr)
+            if isinstance(e, dict) or os.path.isfile(os.path.join(root, e))]
+    todo += [(os.path.relpath(os.path.realpath(p), os.path.realpath(root)), None)
+             for p in dae_evidence.media_to_publish(feature_dir, ctx["manifest"])]
+    why = next(filter(None, (dae_evidence.entry_gap(ctx, e, c) for e, c in todo)), None)
+    return why, ctx["uploaded"]
 
 
 def _evidence_row(path, root):
@@ -93,6 +97,15 @@ def _evidence_row(path, root):
 def _text(path):
     with open(path, encoding="utf-8", errors="replace") as f:
         return f.read()
+
+
+def _content(path):
+    with open(path, "rb") as f:
+        data = f.read()
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        return {"base64": base64.b64encode(data).decode("ascii")}
 
 
 def _handoff_row(row):
@@ -125,7 +138,7 @@ def compact(target):
         if n not in KEPT and os.path.join(target, n) not in doomed]}
     if not doomed:
         return out
-    why, uploaded = (None, {}) if fix else dae_evidence.compaction_gap(target)
+    why, uploaded = (None, {}) if fix else compaction_gap(target)
     if why:
         raise ValueError("refusing to compact: %s" % why)
 
@@ -137,10 +150,17 @@ def compact(target):
     rows = [] if fix else [_handoff_row(r) for r in dae_resolve.handoff_rows(target)]
     hdir = os.path.join(target, "handoffs")
     evidence = {e.get("path") or e.get("url"): e for e in old.get("evidence") or []}
-    for path in (f for d in doomed for f in _files(d)):
-        if not (os.path.dirname(path) == hdir and path.endswith(".md")):
-            row = _evidence_row(path, root)
-            evidence[row["path"]] = row
+    manifest = dae_evidence._manifest(base)[1]
+    folded = (os.path.join(base, "run-graph.yml"), dae_mutbudget.ledger_path(target))
+    files = dict(old.get("files") or {})
+    for path in (f for d in doomed for f in dae_evidence.files_under(d)):
+        if os.path.dirname(path) == hdir and path.endswith(".md"):
+            continue
+        row = _evidence_row(path, root)
+        evidence[row["path"]] = row
+        if (row["sha256"] not in uploaded and path not in folded
+                and not dae_evidence.is_media(path) and dae_evidence.is_pr_media(path, manifest)):
+            files[row["path"]] = _content(path)
     for r in [] if fix else dae_resolve.handoff_rows(target):
         for cited in dae_evidence.entries((r["data"] or {}).get("real_run")):
             if isinstance(cited, dict):  # PR media: the URL and hash are all git keeps
@@ -160,6 +180,8 @@ def compact(target):
 
     history = {**old, "version": 1, "handoffs": rows,
                "evidence": [evidence[k] for k in sorted(evidence)]}
+    if files:
+        history["files"] = files
     for key, path in (("run_graph", os.path.join(base, "run-graph.yml")),
                       ("mutation_budget", dae_mutbudget.ledger_path(target))):
         if path in doomed:
