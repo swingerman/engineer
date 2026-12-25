@@ -1,5 +1,5 @@
 {
   "name": "engineer",
-  "version": "0.52.0",
+  "version": "0.53.0",
   "description": "Disciplined Agentic Engineering (DAE) — an agentic SDLC in one plugin, idea to hardened PR: the checkpoint pipeline (intake → ACs → spec → plan → implement → verify → harden), ATDD workflow with differential mutation testing, and CRAP change-risk analysis. Deterministic guardrails over prompt rules."
 }

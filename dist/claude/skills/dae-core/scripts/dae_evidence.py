@@ -153,16 +153,20 @@ def _uploaded_gap(root, entry, comment):
     return None
 
 
-def _at_merge_base(root, path, sha):
+def _at_merge_base(root, path, sha, ever=False):
     """True if these exact bytes were already at `path` at the merge-base with origin's default
-    branch. Local branches never count: on local master the merge-base is HEAD itself. The
+    branch; `ever`: or in any commit before it (compaction removed the file and that merged, so
+    only history has the bytes). Local branches never count: on local master the merge-base is HEAD itself. The
     refs are spelled in full, so a local branch named origin/master cannot stand in."""
     for ref in ("refs/remotes/origin/HEAD", "refs/remotes/origin/master",
                 "refs/remotes/origin/main"):
         base = _git(root, "merge-base", "HEAD", ref)
         if base:
-            blob = _git(root, "show", "%s:./%s" % (base.decode().strip(), path))
-            return blob is not None and hashlib.sha256(blob).hexdigest() == sha
+            base = base.decode().strip()
+            commits = ((_git(root, "log", "--format=%H", base, "--", path) or b"").decode().split()
+                       if ever else [base])
+            blobs = (_git(root, "show", "%s:./%s" % (c, path)) for c in commits)
+            return any(b is not None and hashlib.sha256(b).hexdigest() == sha for b in blobs)
     return False
 
 
@@ -228,7 +232,8 @@ def entry_gap(ctx, entry, comment=None):
         return (_uploaded_gap(root, entry, comment)
                 or _tracked_gap(ctx, entry["sha256"]))
     full = os.path.join(root, entry)
-    if os.path.exists(full):
+    removed = not os.path.exists(full)
+    if not removed:
         if not os.path.isfile(full) or os.path.getsize(full) == 0:
             return "real_run evidence %s is missing or empty" % entry
         sha, media = _sha(full), is_pr_media(full, ctx["manifest"])
@@ -240,7 +245,7 @@ def entry_gap(ctx, entry, comment=None):
         sha = row.get("sha256")
         media = bool(row.get("url")) or is_media(entry) or row["bytes"] > _limit(ctx["manifest"])
     # ponytail: existence only; a captured-after-CP5 check would need git history
-    if not media or _at_merge_base(root, entry, sha):
+    if not media or _at_merge_base(root, entry, sha, ever=removed):
         return None
     if sha in ctx["uploaded"]:
         return _tracked_gap(ctx, sha)

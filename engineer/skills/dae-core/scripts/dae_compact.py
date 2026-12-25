@@ -20,9 +20,16 @@ Readers go through dae_resolve (read_history, handoff_rows, read_ledger).
 Idempotent: nothing left to fold = nothing written. Handoffs added after a
 compaction are merged into the existing history.
 
+--backfill does every `status: done` feature and `status: closed` fix of a project that
+still has sidecars; anything else is not touched. It only reports (kept, removed, size,
+refusals, checked exactly as a real run) unless --apply. A handoff's time is taken from its
+last commit, not from the checkout's file times.
+
 Usage:
   dae_compact.py <feature-dir | fix.md>
-Output: JSON {history, removed, other}. Exit 2 refused or bad target, 3 usage.
+  dae_compact.py --backfill <methodology_root> [--apply]
+Output: JSON {history, removed, other}; --backfill: a text report.
+Exit 2 refused or bad target, 3 usage.
 """
 import base64
 import datetime
@@ -31,6 +38,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 
 import dae_evidence
@@ -79,7 +87,7 @@ def compaction_gap(feature_dir):
     ctx = dae_evidence.context(feature_dir, runs)
     root = ctx["root"]
     todo = [(e, rr.get("pr_comment")) for rr in runs for e in dae_evidence.entries(rr)
-            if isinstance(e, dict) or os.path.isfile(os.path.join(root, e))]
+            if ("url" in e if isinstance(e, dict) else os.path.isfile(os.path.join(root, e)))]
     todo += [(os.path.relpath(os.path.realpath(p), os.path.realpath(root)), None)
              for p in dae_evidence.media_to_publish(feature_dir, ctx["manifest"])]
     why = next(filter(None, (dae_evidence.entry_gap(ctx, e, c) for e, c in todo)), None)
@@ -121,8 +129,9 @@ def _handoff_row(row):
             "body": kept_body(row["body"])}
 
 
-def compact(target):
-    """Fold the sidecars of a feature dir or fix.md into its history file."""
+def compact(target, apply=True):
+    """Fold the sidecars of a feature dir or fix.md into its history file.
+    apply=False runs every refusal check and writes nothing."""
     fix = os.path.isfile(target)
     if not (fix and target.endswith(".md")) and not dae_resolve.feature_exists(target):
         raise FileNotFoundError("not a feature dir or fix.md: %s" % target)
@@ -164,8 +173,9 @@ def compact(target):
     for r in [] if fix else dae_resolve.handoff_rows(target):
         for cited in dae_evidence.entries((r["data"] or {}).get("real_run")):
             if isinstance(cited, dict):  # PR media: the URL and hash are all git keeps
-                evidence[cited["url"]] = {"path": None, "url": cited["url"],
-                                          "sha256": cited["sha256"], "bytes": cited["bytes"]}
+                if "url" in cited:  # else prose holding a ": ", which reads as a map: no file
+                    evidence[cited["url"]] = {"path": None, "url": cited["url"],
+                                              "sha256": cited["sha256"], "bytes": cited["bytes"]}
                 continue
             full = os.path.join(root, cited)  # may live outside the dir and be compacted away later
             if os.path.isfile(full):
@@ -186,6 +196,8 @@ def compact(target):
                       ("mutation_budget", dae_mutbudget.ledger_path(target))):
         if path in doomed:
             history[key] = _text(path)
+    if not apply:
+        return out
     with open(history_path + ".tmp", "w", encoding="utf-8") as f:
         json.dump(history, f, indent=1, ensure_ascii=False)
         f.write("\n")
@@ -198,12 +210,75 @@ def compact(target):
     return out
 
 
+def _date_from_git(feature_dir):
+    """Set each handoff's mtime to its last commit: history.yml stores it for good."""
+    hdir = os.path.join(feature_dir, "handoffs")
+    for name in os.listdir(hdir) if os.path.isdir(hdir) else []:
+        at = subprocess.run(["git", "-C", hdir, "log", "-1", "--format=%ct", "--", name],
+                            capture_output=True, text=True).stdout.strip()
+        if at:
+            os.utime(os.path.join(hdir, name), (int(at), int(at)))
+
+
+def _targets(root):
+    """(path, frontmatter, error, final status) of every feature dir and fix record."""
+    features = dae_evidence._manifest(root)[1].get("features_root") or "features/"
+    for top, final in ((os.path.join(root, features), "done"),
+                       (os.path.join(root, ".engineer", "fixes"), "closed")):
+        for name in sorted(os.listdir(top)) if os.path.isdir(top) else []:
+            path = os.path.normpath(os.path.join(top, name))
+            if final == "done" and dae_resolve.feature_exists(path):
+                yield (path, *dae_resolve.feature_frontmatter(path), final)
+            elif final == "closed" and name.endswith(".md"):
+                yield (path, *dae_resolve.frontmatter_file(path), final)
+
+
+def backfill(root, apply=False):
+    """(report, True if nothing was refused). Only done features and closed fixes are touched."""
+    lines, count, total, refused = [], 0, 0, 0
+    for path, fm, err, final in _targets(root):
+        rel = os.path.relpath(path, root)
+        doomed = pending(path)  # nothing to remove: its status does not matter
+        if not doomed or (not err and fm.get("status") != final):
+            continue
+        try:
+            if err:
+                raise ValueError(err)
+            files = [f for d in doomed for f in dae_evidence.files_under(d)]
+            size = sum(os.path.getsize(f) for f in files)
+            if apply and os.path.isdir(path):
+                _date_from_git(path)
+            compact(path, apply)
+        except (OSError, ValueError) as e:
+            refused += 1
+            lines.append("%s\n  REFUSED: %s" % (rel, e))
+            continue
+        count, total = count + 1, total + size
+        base = path if os.path.isdir(path) else os.path.dirname(path)
+        kept = [os.path.basename(path)] if base != path else sorted(
+            n for n in os.listdir(path) if os.path.join(path, n) not in doomed and n != "history.yml")
+        lines.append("%s\n  keep:   %s\n  remove: %s (%d files, %.1f KB)" % (
+            rel, " ".join(kept), " ".join(
+                os.path.relpath(d, base) + ("/" if any(f.startswith(d + os.sep) for f in files) else "")
+                for d in doomed), len(files), size / 1024))
+    lines.append("%s: %d compacted, %d refused, %.1f KB removed" % (
+        "APPLIED" if apply else "DRY RUN (--apply writes)", count, refused, total / 1024))
+    return "\n".join(lines), not refused
+
+
 def main(argv):
     if argv and argv[0] in ("-h", "--help"):
         print(__doc__)
         return 0
-    if len(argv) != 1:
-        sys.stderr.write("usage: dae_compact.py <feature-dir | fix.md>\n")
+    if argv[:1] == ["--backfill"] and len(argv) in (2, 3) and argv[2:] in ([], ["--apply"]):
+        if not dae_resolve.find_methodology_root(argv[1])[0]:
+            sys.stderr.write("no .engineer/manifest.yml at or above %s\n" % argv[1])
+            return 2
+        report, ok = backfill(os.path.abspath(argv[1]), apply=bool(argv[2:]))
+        print(report)
+        return 0 if ok else 2
+    if len(argv) != 1 or argv[0].startswith("--"):
+        sys.stderr.write("usage: dae_compact.py <feature-dir | fix.md> | --backfill <root> [--apply]\n")
         return 3
     try:
         print(json.dumps(compact(argv[0])))

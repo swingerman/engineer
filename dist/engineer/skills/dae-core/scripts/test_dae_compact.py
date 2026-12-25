@@ -131,6 +131,37 @@ class RoundTrip(unittest.TestCase):
         dae_compact.compact(self.d)
         self.assertEqual(snapshot(self.root, self.d), before)
 
+    def test_gates_still_pass_once_the_deletion_is_on_the_default_branch(self):
+        before = dae_handoff.audit(self.d)
+        dae_compact.compact(self.d)
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-qm", "compact")
+        git(self.root, "update-ref", "refs/remotes/origin/master", "HEAD")
+        self.assertEqual(dae_handoff.audit(self.d), before)
+
+    def test_backfill_dry_run_writes_nothing_and_apply_skips_unfinished(self):
+        other = os.path.join(self.root, "features/200-live")
+        write(os.path.join(other, "feature.md"), "---\nstatus: ready\n---\n")
+        write(os.path.join(other, "session-log.md"), "x")
+        left = sorted(os.listdir(self.d))
+        report, ok = dae_compact.backfill(self.root)
+        self.assertTrue(ok, report)
+        self.assertIn(REL, report)
+        self.assertNotIn("200-live", report)
+        self.assertEqual(sorted(os.listdir(self.d)), left)
+        self.assertTrue(dae_compact.backfill(self.root, apply=True)[1])
+        self.assertEqual(dae_compact.pending(self.d), [])
+        self.assertTrue(os.path.exists(os.path.join(other, "session-log.md")))
+        # the handoff's time is its commit's, not the checkout's
+        committed = int(git(self.root, "log", "-1", "--format=%ct"))
+        self.assertTrue(all(r["mtime"] <= committed for r in dae_resolve.handoff_rows(self.d)))
+
+    def test_a_prose_evidence_line_with_a_colon_does_not_block(self):
+        write(os.path.join(self.d, "handoffs/a.md"), handoff(
+            5, "x", "real_run:\n  evidence:\n    - run log kept off the branch (brief: no files)\n"))
+        dae_compact.compact(self.d)
+        self.assertEqual(dae_compact.pending(self.d), [])
+
     def test_an_unparseable_handoff_blocks_the_same_way_after(self):
         write(os.path.join(self.d, "handoffs/2026-12-17T0000-broken.md"), "---\n\tnot: [yaml\n---\n")
         before = snapshot(self.root, self.d)
